@@ -3152,6 +3152,8 @@ class _MainPanel extends StatelessWidget {
                           snapshot: schedulerSnapshot,
                           loading: isSchedulerLoading,
                           errorMessage: schedulerErrorMessage,
+                          character: selectedCharacter,
+                          partySchedules: partySchedules,
                         ),
                       ),
                     ],
@@ -8421,11 +8423,15 @@ class _SchedulerOverviewPanel extends StatelessWidget {
     required this.snapshot,
     required this.loading,
     required this.errorMessage,
+    this.character,
+    this.partySchedules = const [],
   });
 
   final SchedulerSnapshot? snapshot;
   final bool loading;
   final String? errorMessage;
+  final NexonCharacterSummary? character;
+  final List<PartySchedule> partySchedules;
 
   @override
   Widget build(BuildContext context) {
@@ -8444,10 +8450,25 @@ class _SchedulerOverviewPanel extends StatelessWidget {
       return const _BlockedPanel();
     }
     final dailyItems = _groupDailyQuestItems(data.dailyItems);
+    final currentCharacter = character;
+    final reward = currentCharacter == null
+        ? null
+        : _buildWeeklyRewardSummary(
+            character: currentCharacter,
+            snapshot: data,
+            partySchedules: partySchedules,
+          );
+    final bossCard = _BossSchedulerCard(
+      title: '보스 현황',
+      items: data.bossItems,
+      reward: reward,
+    );
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 760;
+        final showProfile =
+            currentCharacter != null && constraints.maxWidth >= 940;
         final left = Column(
           children: [
             _SchedulerCard(
@@ -8467,11 +8488,7 @@ class _SchedulerOverviewPanel extends StatelessWidget {
             ),
           ],
         );
-        final right = Column(
-          children: [
-            _BossSchedulerCard(title: '보스 콘텐츠', items: data.bossItems),
-          ],
-        );
+        final right = Column(children: [bossCard]);
 
         if (compact) {
           return SingleChildScrollView(
@@ -8494,7 +8511,7 @@ class _SchedulerOverviewPanel extends StatelessWidget {
                       '이번주에 완료한 주간 콘텐츠가 없습니다.\n게임에 접속하여 주간 퀘스트를 완료 해주세요.',
                 ),
                 const SizedBox(height: 20),
-                _BossSchedulerCard(title: '보스 콘텐츠', items: data.bossItems),
+                bossCard,
               ],
             ),
           );
@@ -8504,8 +8521,19 @@ class _SchedulerOverviewPanel extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (showProfile) ...[
+                SizedBox(
+                  width: 220,
+                  child: _SchedulerProfileCard(
+                    character: currentCharacter,
+                    snapshot: data,
+                    reward: reward,
+                  ),
+                ),
+                const SizedBox(width: 16),
+              ],
               Expanded(child: left),
-              const SizedBox(width: 20),
+              SizedBox(width: showProfile ? 16 : 20),
               Expanded(child: right),
             ],
           ),
@@ -8742,10 +8770,12 @@ class _BossSchedulerCard extends StatelessWidget {
   const _BossSchedulerCard({
     required this.title,
     required this.items,
+    this.reward,
   });
 
   final String title;
   final List<SchedulerItemSummary> items;
+  final _WeeklyRewardSummary? reward;
 
   @override
   Widget build(BuildContext context) {
@@ -8775,15 +8805,20 @@ class _BossSchedulerCard extends StatelessWidget {
               ),
             )
           : Column(
-              children: groupedItems.entries
-                  .where((entry) => entry.value.isNotEmpty)
-                  .map(
-                    (entry) => _BossCycleSection(
-                      title: entry.key,
-                      items: entry.value,
+              children: [
+                ...groupedItems.entries
+                    .where((entry) => entry.value.isNotEmpty)
+                    .map(
+                      (entry) => _BossCycleSection(
+                        title: entry.key,
+                        items: entry.value,
+                      ),
                     ),
-                  )
-                  .toList(),
+                if (reward != null) ...[
+                  const SizedBox(height: 14),
+                  _BossRewardFooter(reward: reward!),
+                ],
+              ],
             ),
     );
   }
@@ -8801,6 +8836,258 @@ class _BossSchedulerCard extends StatelessWidget {
   static bool _isMonthlyBoss(SchedulerItemSummary item) {
     final cycle = item.cycle.toLowerCase();
     return cycle.contains('monthly') || cycle.contains('month');
+  }
+}
+
+class _BossRewardFooter extends StatelessWidget {
+  const _BossRewardFooter({required this.reward});
+
+  final _WeeklyRewardSummary reward;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: reward.crystalMesosTooltip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: AppColors.selected,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.diamond_outlined,
+              size: 18,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text(
+                '이번 주 수익 합계',
+                style: TextStyle(
+                  color: AppColors.text,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Text(
+              reward.crystalMesos > 0
+                  ? '${_formatMesos(reward.crystalMesos)} 메소'
+                  : '-',
+              style: const TextStyle(
+                color: AppColors.primary,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SchedulerProfileCard extends StatelessWidget {
+  const _SchedulerProfileCard({
+    required this.character,
+    required this.snapshot,
+    required this.reward,
+  });
+
+  final NexonCharacterSummary character;
+  final SchedulerSnapshot snapshot;
+  final _WeeklyRewardSummary? reward;
+
+  @override
+  Widget build(BuildContext context) {
+    final bossDone = snapshot.weeklyBossClearCount ??
+        snapshot.bossItems
+            .where(_isDashboardWeeklyBoss)
+            .where((item) => item.done)
+            .length;
+    final loggedIn = snapshot.dailyItems.isNotEmpty;
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: _dashboardCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: 170,
+            color: const Color(0xFFFFF4EC),
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: _CharacterImage(character: character, radius: 0),
+                ),
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(4, 3, 8, 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: _WorldImage(character: character, radius: 4),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          character.worldName,
+                          style: const TextStyle(
+                            color: AppColors.text,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  _displayCharacterName(character),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  character.characterClass,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _ProfileStatBox(
+                        label: '레벨',
+                        value: 'Lv.${character.characterLevel ?? '-'}',
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _ProfileStatBox(
+                        label: '주간 보스',
+                        value: '$bossDone / 12',
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                _ProfileStatBox(
+                  label: '이번 주 결정석 수익',
+                  value: reward == null || reward!.crystalMesos <= 0
+                      ? '-'
+                      : '${_formatMesos(reward!.crystalMesos)} 메소',
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Text(
+                      '오늘 접속',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: loggedIn
+                            ? const Color(0xFFE6F6EC)
+                            : const Color(0xFFFDECEC),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        loggedIn ? '접속함' : '미접속',
+                        style: TextStyle(
+                          color: loggedIn
+                              ? const Color(0xFF2E9B5B)
+                              : const Color(0xFFE0524F),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProfileStatBox extends StatelessWidget {
+  const _ProfileStatBox({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7F8FA),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: AppColors.text,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -8828,7 +9115,12 @@ class _BossCycleSection extends StatelessWidget {
               fontWeight: FontWeight.w800,
             ),
           ),
-          ...items.map((item) => _SchedulerItemRow(item: item)),
+          ...items.map(
+            (item) => _SchedulerItemRow(
+              item: item,
+              price: _bossRewardFor(item)?.crystalMesos,
+            ),
+          ),
         ],
       ),
     );
@@ -8836,9 +9128,12 @@ class _BossCycleSection extends StatelessWidget {
 }
 
 class _SchedulerItemRow extends StatelessWidget {
-  const _SchedulerItemRow({required this.item});
+  const _SchedulerItemRow({required this.item, this.price});
 
   final SchedulerItemSummary item;
+
+  /// 보스 결정석 가격. 보스가 아니거나 가격 정보가 없으면 null.
+  final int? price;
 
   @override
   Widget build(BuildContext context) {
@@ -8901,6 +9196,17 @@ class _SchedulerItemRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
+          if (price != null && price! > 0) ...[
+            Text(
+              _formatMesos(price!),
+              style: TextStyle(
+                color: done ? AppColors.disabled : AppColors.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 8),
+          ],
           if (item.meta.isNotEmpty)
             Text(
               item.meta,
