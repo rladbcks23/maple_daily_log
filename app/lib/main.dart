@@ -1312,6 +1312,10 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
       selectedCharacters = cachedData.characters;
       selectedCharacter = selected;
       notificationDisabledOcids = cachedData.notificationDisabledOcids;
+      // 캐릭터 관리는 설정으로 옮겨져서, 등록된 캐릭터가 있으면 대시보드로 시작한다.
+      if (currentSection == AppSection.character) {
+        currentSection = AppSection.dashboard;
+      }
     });
     unawaited(loadDashboardSnapshots());
     unawaited(loadScheduler(selected));
@@ -1521,6 +1525,10 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
           selectedCharacter = detailed;
           schedulerSnapshot = null;
           schedulerErrorMessage = null;
+          // 첫 캐릭터 등록 화면에서 추가했다면 바로 스케쥴러로 보낸다.
+          if (currentSection == AppSection.character) {
+            currentSection = AppSection.scheduler;
+          }
         });
         persistCharacters();
         unawaited(loadDashboardSnapshots());
@@ -2451,7 +2459,6 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
                 currentSection: currentSection,
                 selectedCharacter: selectedCharacter,
                 noticeItems: noticeItems,
-                onAddCharacter: () => selectSection(AppSection.character),
                 onSelectSection: selectSection,
               ),
               Expanded(
@@ -2675,14 +2682,12 @@ class _AppSidebar extends StatelessWidget {
     required this.currentSection,
     required this.selectedCharacter,
     required this.noticeItems,
-    required this.onAddCharacter,
     required this.onSelectSection,
   });
 
   final AppSection currentSection;
   final NexonCharacterSummary? selectedCharacter;
   final List<NoticeItemSummary> noticeItems;
-  final VoidCallback onAddCharacter;
   final ValueChanged<AppSection> onSelectSection;
 
   @override
@@ -2734,12 +2739,7 @@ class _AppSidebar extends StatelessWidget {
               ),
               navItem(AppSection.settings),
               const Spacer(),
-              _SidebarCharacterButton(
-                selectedCharacter: selectedCharacter,
-                selected: currentSection == AppSection.character,
-                onPressed: onAddCharacter,
-              ),
-              const SizedBox(height: 10),
+
               const Text(
                 'v$appCurrentVersion',
                 textAlign: TextAlign.center,
@@ -2809,87 +2809,6 @@ class _SidebarBrand extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _SidebarCharacterButton extends StatelessWidget {
-  const _SidebarCharacterButton({
-    required this.selectedCharacter,
-    required this.selected,
-    required this.onPressed,
-  });
-
-  final NexonCharacterSummary? selectedCharacter;
-  final bool selected;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final character = selectedCharacter;
-
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onPressed,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected ? AppColors.navAccent : AppColors.border,
-            ),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                character == null
-                    ? Icons.person_add_alt_1_outlined
-                    : Icons.manage_accounts_outlined,
-                size: 18,
-                color: AppColors.navAccent,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      character == null ? '캐릭터 추가' : '캐릭터 관리',
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      character == null
-                          ? '먼저 알림 대상을 선택'
-                          : _displayCharacterName(character),
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (character != null)
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: _WorldImage(character: character, radius: 12),
-                ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -3135,6 +3054,17 @@ class _MainPanel extends StatelessWidget {
                     onChanged: onNotificationSettingsChanged,
                     onAppConfigChanged: onAppConfigChanged,
                     onTestNotification: onTestNotification,
+                    characterCard: _CharacterManageCard(
+                      characters: selectedCharacters,
+                      selectedCharacter: selectedCharacter,
+                      loading: isLoading,
+                      notificationDisabledOcids: notificationDisabledOcids,
+                      onAdd: onAddCharacter,
+                      onOpen: onOpenCharacterScheduler,
+                      onDelete: onDeleteCharacter,
+                      onMove: onMoveCharacter,
+                      onToggleNotification: onToggleCharacterNotification,
+                    ),
                   ),
                 AppSection.scheduler when selectedCharacter != null => Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3186,7 +3116,11 @@ class _SettingsPanel extends StatefulWidget {
     required this.onChanged,
     required this.onAppConfigChanged,
     required this.onTestNotification,
+    this.characterCard,
   });
+
+  /// 저장 버튼과 상관없이 바로 반영되는 캐릭터 관리 카드.
+  final Widget? characterCard;
 
   final NotificationSettings settings;
   final AppConfig appConfig;
@@ -3556,6 +3490,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                       apiCard,
                       const SizedBox(height: 16),
                       updateCard,
+                      if (widget.characterCard != null) ...[
+                        const SizedBox(height: 16),
+                        widget.characterCard!,
+                      ],
                     ],
                   );
                 }
@@ -3571,6 +3509,10 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                           apiCard,
                           const SizedBox(height: 16),
                           updateCard,
+                          if (widget.characterCard != null) ...[
+                            const SizedBox(height: 16),
+                            widget.characterCard!,
+                          ],
                         ],
                       ),
                     ),
@@ -3785,6 +3727,271 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         !runningUpdate &&
         info.downloadUrl.isNotEmpty &&
         isNewerVersion(info.version, appCurrentVersion);
+  }
+}
+
+class _CharacterManageCard extends StatelessWidget {
+  const _CharacterManageCard({
+    required this.characters,
+    required this.selectedCharacter,
+    required this.loading,
+    required this.notificationDisabledOcids,
+    required this.onAdd,
+    required this.onOpen,
+    required this.onDelete,
+    required this.onMove,
+    required this.onToggleNotification,
+  });
+
+  final List<NexonCharacterSummary> characters;
+  final NexonCharacterSummary? selectedCharacter;
+  final bool loading;
+  final Set<String> notificationDisabledOcids;
+  final VoidCallback onAdd;
+  final ValueChanged<NexonCharacterSummary> onOpen;
+  final ValueChanged<NexonCharacterSummary> onDelete;
+  final void Function(NexonCharacterSummary character, int targetIndex)
+      onMove;
+  final ValueChanged<NexonCharacterSummary> onToggleNotification;
+
+  Future<void> _confirmDelete(
+    BuildContext context,
+    NexonCharacterSummary character,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('캐릭터 삭제'),
+        content: Text(
+          '${_displayCharacterName(character)} 캐릭터를 목록에서 삭제할까요?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE0524F),
+            ),
+            child: const Text('삭제'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      onDelete(character);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _SettingsCard(
+      icon: Icons.manage_accounts_outlined,
+      title: '캐릭터 관리',
+      subtitle: '${characters.length}명 등록 · 드래그로 순서 변경',
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: loading ? null : onAdd,
+            icon: loading
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.add_rounded, size: 18),
+            label: const Text('캐릭터 추가'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppColors.primary,
+              backgroundColor: AppColors.selected,
+              textStyle: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        if (characters.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '등록된 캐릭터가 없어요. 캐릭터 추가 버튼으로 등록해주세요.',
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          )
+        else
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: characters.length,
+            onReorderItem: (oldIndex, newIndex) =>
+                onMove(characters[oldIndex], newIndex),
+            itemBuilder: (context, index) {
+              final character = characters[index];
+              return _CharacterManageRow(
+                key: ValueKey(character.ocid),
+                index: index,
+                character: character,
+                selected: character.ocid == selectedCharacter?.ocid,
+                notificationEnabled:
+                    !notificationDisabledOcids.contains(character.ocid),
+                onOpen: () => onOpen(character),
+                onToggleNotification: () => onToggleNotification(character),
+                onDelete: () => unawaited(_confirmDelete(context, character)),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+class _CharacterManageRow extends StatelessWidget {
+  const _CharacterManageRow({
+    super.key,
+    required this.index,
+    required this.character,
+    required this.selected,
+    required this.notificationEnabled,
+    required this.onOpen,
+    required this.onToggleNotification,
+    required this.onDelete,
+  });
+
+  final int index;
+  final NexonCharacterSummary character;
+  final bool selected;
+  final bool notificationEnabled;
+  final VoidCallback onOpen;
+  final VoidCallback onToggleNotification;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surface,
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: Color(0xFFF1F3F7))),
+          ),
+          child: Row(
+            children: [
+              ReorderableDragStartListener(
+                index: index,
+                child: const MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Icon(
+                      Icons.drag_indicator_rounded,
+                      size: 18,
+                      color: AppColors.disabled,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: _WorldImage(character: character, radius: 10),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            _displayCharacterName(character),
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.text,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        if (selected) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3EA),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
+                            child: const Text(
+                              '선택됨',
+                              style: TextStyle(
+                                color: AppColors.navAccent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    Text(
+                      '${character.worldName} · ${character.characterClass}'
+                      ' · Lv.${character.characterLevel ?? '-'}',
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: notificationEnabled ? '이 캐릭터 알림 끄기' : '이 캐릭터 알림 켜기',
+                onPressed: onToggleNotification,
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  notificationEnabled
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                  size: 18,
+                  color: notificationEnabled
+                      ? AppColors.primary
+                      : AppColors.disabled,
+                ),
+              ),
+              IconButton(
+                tooltip: '삭제',
+                onPressed: onDelete,
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  size: 18,
+                  color: AppColors.muted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
