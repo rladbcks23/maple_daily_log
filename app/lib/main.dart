@@ -6137,6 +6137,580 @@ Future<int?> _pickMonthlyPartyDay(BuildContext context, int selectedDay) {
   );
 }
 
+enum _PartyViewMode { calendar, list }
+
+/// 파티 일정 화면: 주간 캘린더와 기존 카드 목록을 전환해서 보여준다.
+class _PartyScheduleView extends StatefulWidget {
+  const _PartyScheduleView({
+    required this.schedules,
+    required this.isCleared,
+    required this.onAdd,
+    required this.onEdit,
+    required this.listView,
+  });
+
+  final List<PartySchedule> schedules;
+  final bool Function(PartySchedule schedule) isCleared;
+  final VoidCallback onAdd;
+  final ValueChanged<PartySchedule> onEdit;
+  final Widget listView;
+
+  @override
+  State<_PartyScheduleView> createState() => _PartyScheduleViewState();
+}
+
+class _PartyScheduleViewState extends State<_PartyScheduleView> {
+  var mode = _PartyViewMode.calendar;
+  var weekOffset = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final weekStart = today
+        .subtract(Duration(days: today.weekday - DateTime.monday))
+        .add(Duration(days: weekOffset * 7));
+    final weekEnd = weekStart.add(const Duration(days: 6));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            if (mode == _PartyViewMode.calendar) ...[
+              _CalendarNavButton(
+                icon: Icons.chevron_left_rounded,
+                onPressed: () => setState(() => weekOffset--),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${weekStart.month}월 ${weekStart.day}일 ~ ${weekEnd.month}월 ${weekEnd.day}일',
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 8),
+              _CalendarNavButton(
+                icon: Icons.chevron_right_rounded,
+                onPressed: () => setState(() => weekOffset++),
+              ),
+              if (weekOffset != 0) ...[
+                const SizedBox(width: 6),
+                TextButton(
+                  onPressed: () => setState(() => weekOffset = 0),
+                  child: const Text('이번 주'),
+                ),
+              ],
+            ] else
+              Text(
+                '등록된 일정 ${widget.schedules.length}개',
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            const Spacer(),
+            SegmentedButton<_PartyViewMode>(
+              segments: const [
+                ButtonSegment(
+                  value: _PartyViewMode.calendar,
+                  label: Text('주간'),
+                  icon: Icon(Icons.calendar_view_week_rounded, size: 16),
+                ),
+                ButtonSegment(
+                  value: _PartyViewMode.list,
+                  label: Text('목록'),
+                  icon: Icon(Icons.view_agenda_outlined, size: 16),
+                ),
+              ],
+              selected: {mode},
+              showSelectedIcon: false,
+              onSelectionChanged: (value) =>
+                  setState(() => mode = value.first),
+              style: SegmentedButton.styleFrom(
+                selectedBackgroundColor: AppColors.text,
+                selectedForegroundColor: Colors.white,
+                foregroundColor: AppColors.text,
+                side: const BorderSide(color: AppColors.softBorder),
+                textStyle: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+            const SizedBox(width: 10),
+            _PrimaryActionButton(
+              icon: Icons.add_rounded,
+              label: '일정 추가',
+              onPressed: widget.onAdd,
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Expanded(
+          child: mode == _PartyViewMode.list
+              ? widget.listView
+              : _PartyWeekCalendar(
+                  weekStart: weekStart,
+                  schedules: widget.schedules,
+                  // 처치 기록은 이번 주 기준이라 다른 주에는 표시하지 않는다.
+                  isCleared: weekOffset == 0
+                      ? widget.isCleared
+                      : (_) => false,
+                  onTap: widget.onEdit,
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CalendarNavButton extends StatelessWidget {
+  const _CalendarNavButton({required this.icon, required this.onPressed});
+
+  final IconData icon;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 30,
+      height: 30,
+      child: OutlinedButton(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: EdgeInsets.zero,
+          side: const BorderSide(color: AppColors.softBorder),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+          ),
+        ),
+        child: Icon(icon, size: 18, color: AppColors.text),
+      ),
+    );
+  }
+}
+
+class _CalendarEntry {
+  const _CalendarEntry({
+    required this.schedule,
+    required this.start,
+    required this.cleared,
+  });
+
+  final PartySchedule schedule;
+  final DateTime start;
+  final bool cleared;
+}
+
+class _PartyWeekCalendar extends StatelessWidget {
+  const _PartyWeekCalendar({
+    required this.weekStart,
+    required this.schedules,
+    required this.isCleared,
+    required this.onTap,
+  });
+
+  final DateTime weekStart;
+  final List<PartySchedule> schedules;
+  final bool Function(PartySchedule schedule) isCleared;
+  final ValueChanged<PartySchedule> onTap;
+
+  static const _hourHeight = 54.0;
+  static const _timeColumnWidth = 52.0;
+  static const _headerHeight = 48.0;
+  static const _blockMinutes = 60;
+
+  List<_CalendarEntry> _entriesFor() {
+    final weekEnd = weekStart.add(const Duration(days: 7));
+    final entries = <_CalendarEntry>[];
+    for (final schedule in schedules) {
+      final DateTime start;
+      if (schedule.isMonthly) {
+        // 주가 두 달에 걸칠 수 있어 양쪽 달의 날짜를 모두 확인한다.
+        final candidates = {
+          schedule.currentMonthScheduleFrom(weekStart),
+          schedule.currentMonthScheduleFrom(weekEnd),
+        };
+        final inWeek = candidates.where(
+          (date) => !date.isBefore(weekStart) && date.isBefore(weekEnd),
+        );
+        if (inWeek.isEmpty) {
+          continue;
+        }
+        start = inWeek.first;
+      } else {
+        start = weekStart.add(
+          Duration(
+            days: schedule.weekday - DateTime.monday,
+            hours: schedule.hour,
+            minutes: schedule.minute,
+          ),
+        );
+      }
+      entries.add(
+        _CalendarEntry(
+          schedule: schedule,
+          start: start,
+          cleared: isCleared(schedule),
+        ),
+      );
+    }
+    entries.sort((a, b) => a.start.compareTo(b.start));
+    return entries;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final entries = _entriesFor();
+
+    var firstHour = 19;
+    var lastHour = 24;
+    for (final entry in entries) {
+      firstHour = math.min(firstHour, entry.start.hour);
+      lastHour = math.max(lastHour, entry.start.hour + 2);
+    }
+    lastHour = math.min(lastHour, 24);
+    final hours = [for (var h = firstHour; h < lastHour; h++) h];
+
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: _dashboardCardDecoration(),
+      child: Column(
+        children: [
+          SizedBox(
+            height: _headerHeight,
+            child: Row(
+              children: [
+                const SizedBox(width: _timeColumnWidth),
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: _CalendarDayHeader(
+                      date: weekStart.add(Duration(days: i)),
+                      isToday: weekStart.add(Duration(days: i)) == today,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.softBorder),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, outer) {
+                // 시간 칸이 카드 높이를 채우도록 늘리되, 너무 좁아지면 스크롤한다.
+                final hourHeight =
+                    math.max(_hourHeight, outer.maxHeight / hours.length);
+                return SingleChildScrollView(
+              child: SizedBox(
+                height: hours.length * hourHeight,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final dayWidth =
+                        (constraints.maxWidth - _timeColumnWidth) / 7;
+                    return Stack(
+                      children: [
+                        for (var i = 0; i < hours.length; i++) ...[
+                          Positioned(
+                            left: 0,
+                            top: i * hourHeight,
+                            width: _timeColumnWidth,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                '${hours[i].toString().padLeft(2, '0')}:00',
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            left: _timeColumnWidth,
+                            right: 0,
+                            top: i * hourHeight,
+                            child: const Divider(
+                              height: 1,
+                              color: Color(0xFFF1F3F7),
+                            ),
+                          ),
+                        ],
+                        for (var d = 0; d < 7; d++)
+                          Positioned(
+                            left: _timeColumnWidth + d * dayWidth,
+                            top: 0,
+                            bottom: 0,
+                            width: dayWidth,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: weekStart.add(Duration(days: d)) ==
+                                        today
+                                    ? const Color(0x0AE98946)
+                                    : null,
+                                border: const Border(
+                                  left: BorderSide(color: Color(0xFFF1F3F7)),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ..._buildBlocks(
+                          entries,
+                          firstHour,
+                          dayWidth,
+                          hourHeight,
+                          now,
+                        ),
+                        if (weekStart.isBefore(now) &&
+                            now.isBefore(
+                              weekStart.add(const Duration(days: 7)),
+                            ) &&
+                            now.hour >= firstHour &&
+                            now.hour < lastHour)
+                          Positioned(
+                            left: _timeColumnWidth +
+                                (today.difference(weekStart).inDays) *
+                                    dayWidth,
+                            width: dayWidth,
+                            top: ((now.hour - firstHour) * 60 + now.minute) /
+                                60 *
+                                hourHeight,
+                            child: Container(
+                              height: 2,
+                              color: const Color(0xFFE0524F),
+                            ),
+                          ),
+                        if (entries.isEmpty)
+                          const Positioned.fill(
+                            left: _timeColumnWidth,
+                            child: Center(
+                              child: Text(
+                                '이번 주에 등록된 파티 일정이 없어요.\n일정 추가 버튼으로 보스 파티를 등록해보세요.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildBlocks(
+    List<_CalendarEntry> entries,
+    int firstHour,
+    double dayWidth,
+    double hourHeight,
+    DateTime now,
+  ) {
+    final widgets = <Widget>[];
+    for (var d = 0; d < 7; d++) {
+      final day = weekStart.add(Duration(days: d));
+      final dayEntries = entries
+          .where(
+            (entry) =>
+                entry.start.year == day.year &&
+                entry.start.month == day.month &&
+                entry.start.day == day.day,
+          )
+          .toList();
+      // 겹치는 일정은 가로로 나눠서 배치한다.
+      final laneEnds = <DateTime>[];
+      final lanes = <int>[];
+      for (final entry in dayEntries) {
+        var lane = laneEnds.indexWhere((end) => !end.isAfter(entry.start));
+        final end = entry.start.add(const Duration(minutes: _blockMinutes));
+        if (lane == -1) {
+          lane = laneEnds.length;
+          laneEnds.add(end);
+        } else {
+          laneEnds[lane] = end;
+        }
+        lanes.add(lane);
+      }
+      final laneCount = math.max(1, laneEnds.length);
+      final laneWidth = (dayWidth - 6) / laneCount;
+      for (var i = 0; i < dayEntries.length; i++) {
+        final entry = dayEntries[i];
+        final minutesFromTop =
+            (entry.start.hour - firstHour) * 60 + entry.start.minute;
+        widgets.add(
+          Positioned(
+            left: _timeColumnWidth + d * dayWidth + 3 + lanes[i] * laneWidth,
+            width: laneWidth - 2,
+            top: minutesFromTop / 60 * hourHeight + 2,
+            height: _blockMinutes / 60 * hourHeight - 4,
+            child: _CalendarBlock(
+              entry: entry,
+              isToday: day.year == now.year &&
+                  day.month == now.month &&
+                  day.day == now.day,
+              onTap: () => onTap(entry.schedule),
+            ),
+          ),
+        );
+      }
+    }
+    return widgets;
+  }
+}
+
+class _CalendarDayHeader extends StatelessWidget {
+  const _CalendarDayHeader({required this.date, required this.isToday});
+
+  final DateTime date;
+  final bool isToday;
+
+  @override
+  Widget build(BuildContext context) {
+    final isSunday = date.weekday == DateTime.sunday;
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(left: BorderSide(color: Color(0xFFF1F3F7))),
+      ),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            _partyWeekdayShortLabel(date.weekday),
+            style: TextStyle(
+              color: isSunday ? const Color(0xFFE0524F) : AppColors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            width: 24,
+            height: 24,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: isToday ? AppColors.navAccent : null,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '${date.day}',
+              style: TextStyle(
+                color: isToday ? Colors.white : AppColors.text,
+                fontSize: 13,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CalendarBlock extends StatelessWidget {
+  const _CalendarBlock({
+    required this.entry,
+    required this.isToday,
+    required this.onTap,
+  });
+
+  final _CalendarEntry entry;
+  final bool isToday;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final schedule = entry.schedule;
+    final cleared = entry.cleared;
+    final (background, border, foreground) = cleared
+        ? (const Color(0xFFF1F3F7), const Color(0xFFDDE1E8), AppColors.muted)
+        : isToday
+            ? (AppColors.navAccent, AppColors.navAccent, Colors.white)
+            : (AppColors.selected, AppColors.selectedBorder, AppColors.primary);
+    final time =
+        '${schedule.hour.toString().padLeft(2, '0')}:${schedule.minute.toString().padLeft(2, '0')}';
+    final members =
+        schedule.members.isEmpty ? '싱글' : '${schedule.members.length}인';
+
+    return Tooltip(
+      message: '${schedule.bossName} ${schedule.difficulty} · $time\n'
+          '${schedule.members.isEmpty ? '싱글 플레이' : schedule.members.join(', ')}',
+      waitDuration: const Duration(milliseconds: 300),
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(7, 5, 5, 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border(top: BorderSide(color: border, width: 3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (cleared) ...[
+                      Icon(Icons.check_rounded, size: 12, color: foreground),
+                      const SizedBox(width: 2),
+                    ],
+                    Expanded(
+                      child: Text(
+                        schedule.bossName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: foreground,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                          decoration:
+                              cleared ? TextDecoration.lineThrough : null,
+                          decorationColor: foreground,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                Text(
+                  '$time · ${schedule.difficulty} · $members',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground.withValues(alpha: 0.85),
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PartySchedulePanel extends StatelessWidget {
   const _PartySchedulePanel({
     required this.schedules,
@@ -6156,59 +6730,41 @@ class _PartySchedulePanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final displayedSchedules = _sortedPartySchedules();
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                '고정 파티 보스 일정을 등록하고 시간에 맞춰 알림을 받아요.',
-                style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+    final listView = schedules.isEmpty
+        ? const _DashboardEmptyState(
+            message: '등록된 파티 일정이 없습니다.\n일정 추가 버튼으로 주간 보스 파티를 등록해보세요.',
+          )
+        : GridView.builder(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 360,
+              mainAxisExtent: 215,
+              crossAxisSpacing: 12,
+              mainAxisSpacing: 12,
             ),
-            _PrimaryActionButton(
-              icon: Icons.add_rounded,
-              label: '일정 추가',
-              onPressed: () => _openPartyDialog(context),
-            ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        Expanded(
-          child: schedules.isEmpty
-              ? const _DashboardEmptyState(
-                  message: '등록된 파티 일정이 없습니다.\n일정 추가 버튼으로 주간 보스 파티를 등록해보세요.',
-                )
-              : GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 360,
-                    mainAxisExtent: 215,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  itemCount: displayedSchedules.length,
-                  itemBuilder: (context, index) {
-                    final schedule = displayedSchedules[index];
-                    return _PartyScheduleCard(
-                      schedule: schedule,
-                      isCleared: _isPartyScheduleClearedBySnapshots(
-                        schedule,
-                        dashboardSnapshots,
-                      ),
-                      onEdit: () => _openPartyDialog(context, schedule),
-                      onDelete: () => unawaited(
-                        _confirmDeleteSchedule(context, schedule),
-                      ),
-                    );
-                  },
+            itemCount: displayedSchedules.length,
+            itemBuilder: (context, index) {
+              final schedule = displayedSchedules[index];
+              return _PartyScheduleCard(
+                schedule: schedule,
+                isCleared: _isPartyScheduleClearedBySnapshots(
+                  schedule,
+                  dashboardSnapshots,
                 ),
-        ),
-      ],
+                onEdit: () => _openPartyDialog(context, schedule),
+                onDelete: () => unawaited(
+                  _confirmDeleteSchedule(context, schedule),
+                ),
+              );
+            },
+          );
+
+    return _PartyScheduleView(
+      schedules: schedules,
+      isCleared: (schedule) =>
+          _isPartyScheduleClearedBySnapshots(schedule, dashboardSnapshots),
+      onAdd: () => _openPartyDialog(context),
+      onEdit: (schedule) => _openPartyDialog(context, schedule),
+      listView: listView,
     );
   }
 
