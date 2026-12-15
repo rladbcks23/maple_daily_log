@@ -8348,22 +8348,28 @@ class _EventOverviewPanel extends StatelessWidget {
       return const _EmptyDataPanel(message: '진행중인 이벤트가 없어요.');
     }
 
+    final now = DateTime.now();
     return GridView.count(
       crossAxisCount: MediaQuery.sizeOf(context).width > 1180 ? 3 : 2,
-      childAspectRatio: 1.06,
-      crossAxisSpacing: 24,
-      mainAxisSpacing: 30,
-      children: items
-          .map((item) => _InfoCard(
-                title: item.title,
-                meta: item.eventPeriodText.isEmpty
-                    ? item.label
-                    : item.eventPeriodText,
-                thumbnail: item.thumbnail,
-                link: item.link,
-                onTap: _isSundayMapleEvent(item) ? onOpenSunday : null,
-              ))
-          .toList(),
+      childAspectRatio: 1.38,
+      crossAxisSpacing: 16,
+      mainAxisSpacing: 16,
+      children: items.map((item) {
+        final daysLeft = _noticeDaysLeft(item.eventEndAt, now);
+        return _InfoCard(
+          title: item.title,
+          meta: item.eventPeriodText.isEmpty
+              ? item.label
+              : item.eventPeriodText,
+          thumbnail: item.thumbnail,
+          link: item.link,
+          onTap: _isSundayMapleEvent(item) ? onOpenSunday : null,
+          tag: item.label,
+          dDayText: _noticeDdayText(item.eventEndAt, now),
+          dDayUrgent: daysLeft != null && daysLeft <= 3,
+          isNew: _isNewNotice(item, now),
+        );
+      }).toList(),
     );
   }
 }
@@ -8727,6 +8733,10 @@ class _InfoCard extends StatelessWidget {
     required this.thumbnail,
     required this.link,
     this.onTap,
+    this.tag,
+    this.dDayText,
+    this.dDayUrgent = false,
+    this.isNew = false,
   });
 
   final String title;
@@ -8734,66 +8744,201 @@ class _InfoCard extends StatelessWidget {
   final String thumbnail;
   final String link;
   final VoidCallback? onTap;
+  final String? tag;
+  final String? dDayText;
+  final bool dDayUrgent;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            height: 124,
-            child: _LinkTapArea(
-              link: link,
-              onTap: onTap,
-              child: _EventThumbnail(thumbnail: thumbnail),
+      decoration: _dashboardCardDecoration(),
+      child: _LinkTapArea(
+        link: link,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: 124,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _EventThumbnail(thumbnail: thumbnail),
+                  if (isNew)
+                    const Positioned(
+                      left: 10,
+                      top: 10,
+                      child: _NoticeBadge(
+                        text: 'NEW',
+                        background: AppColors.navAccent,
+                      ),
+                    ),
+                  if (dDayText != null)
+                    Positioned(
+                      right: 10,
+                      top: 10,
+                      child: _NoticeBadge(
+                        text: dDayText!,
+                        background: dDayUrgent
+                            ? const Color(0xFFE0524F)
+                            : Colors.white,
+                        foreground:
+                            dDayUrgent ? Colors.white : AppColors.text,
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(
-            height: 96,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: _LinkTapArea(
-                  link: link,
-                  onTap: onTap,
-                  child: Text(
+            const Divider(height: 1, color: AppColors.softBorder),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (tag != null) ...[
+                    _NoticeTag(label: tag!),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
                     title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
                     style: const TextStyle(
                       color: AppColors.text,
                       fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      height: 1.45,
+                      fontWeight: FontWeight.w800,
+                      height: 1.35,
                     ),
                   ),
-                ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.calendar_today_outlined,
+                        size: 12,
+                        color: AppColors.muted,
+                      ),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Text(
+                          meta,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          SizedBox(
-            height: 44,
-            child: Center(
-              child: Text(
-                meta,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.muted, fontSize: 12),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
+}
+
+class _NoticeBadge extends StatelessWidget {
+  const _NoticeBadge({
+    required this.text,
+    required this.background,
+    this.foreground = Colors.white,
+  });
+
+  final String text;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(6),
+        boxShadow: const [
+          BoxShadow(color: Color(0x1A000000), blurRadius: 4),
+        ],
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
+class _NoticeTag extends StatelessWidget {
+  const _NoticeTag({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final (background, foreground) = switch (label) {
+      '이벤트' => (const Color(0xFFFFF0E6), const Color(0xFFD9692A)),
+      '업데이트' => (const Color(0xFFE8F6EE), const Color(0xFF2F8F5B)),
+      '캐시샵' => (const Color(0xFFFDEBF1), const Color(0xFFC8456F)),
+      '점검' => (const Color(0xFFE6F5F7), const Color(0xFF2F8C99)),
+      _ => (const Color(0xFFF0F2F6), AppColors.muted),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+/// 종료일까지 남은 일수. 종료일이 없거나 이미 지났으면 null.
+int? _noticeDaysLeft(String endAt, DateTime now) {
+  final end = _noticeDateOnly(endAt);
+  if (end == null) {
+    return null;
+  }
+  final today = DateTime(now.year, now.month, now.day);
+  final days = end.difference(today).inDays;
+  return days < 0 ? null : days;
+}
+
+String? _noticeDdayText(String endAt, DateTime now) {
+  final days = _noticeDaysLeft(endAt, now);
+  if (days == null) {
+    return null;
+  }
+  return days == 0 ? 'D-DAY' : 'D-$days';
+}
+
+/// 시작일(없으면 등록일)이 최근 3일 이내면 새 글로 본다.
+bool _isNewNotice(NoticeItemSummary item, DateTime now) {
+  final start =
+      _noticeDateOnly(item.eventStartAt) ?? _noticeDateOnly(item.registeredAt);
+  if (start == null) {
+    return false;
+  }
+  final today = DateTime(now.year, now.month, now.day);
+  final days = today.difference(start).inDays;
+  return days >= 0 && days <= 3;
 }
 
 class _EventThumbnail extends StatelessWidget {
