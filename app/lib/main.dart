@@ -3136,6 +3136,26 @@ class _MainPanel extends StatelessWidget {
                     onAppConfigChanged: onAppConfigChanged,
                     onTestNotification: onTestNotification,
                   ),
+                AppSection.scheduler when selectedCharacter != null => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _SchedulerCharacterTabs(
+                        characters: selectedCharacters,
+                        selected: selectedCharacter!,
+                        snapshots: dashboardSnapshots,
+                        onSelect: onSelectCharacter,
+                        onAdd: onAddCharacter,
+                      ),
+                      const SizedBox(height: 16),
+                      Expanded(
+                        child: _SchedulerOverviewPanel(
+                          snapshot: schedulerSnapshot,
+                          loading: isSchedulerLoading,
+                          errorMessage: schedulerErrorMessage,
+                        ),
+                      ),
+                    ],
+                  ),
                 _ => _LockedFeaturePanel(
                     section: currentSection,
                     selectedCharacter: selectedCharacter,
@@ -8248,6 +8268,150 @@ class _LockedFeaturePanel extends StatelessWidget {
       snapshot: schedulerSnapshot,
       loading: schedulerLoading,
       errorMessage: schedulerErrorMessage,
+    );
+  }
+}
+
+class _SchedulerCharacterTabs extends StatelessWidget {
+  const _SchedulerCharacterTabs({
+    required this.characters,
+    required this.selected,
+    required this.snapshots,
+    required this.onSelect,
+    required this.onAdd,
+  });
+
+  final List<NexonCharacterSummary> characters;
+  final NexonCharacterSummary selected;
+  final Map<String, SchedulerSnapshot> snapshots;
+  final ValueChanged<NexonCharacterSummary> onSelect;
+  final VoidCallback onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final character in characters) ...[
+            _SchedulerCharacterTab(
+              character: character,
+              selected: character.ocid == selected.ocid,
+              snapshot: snapshots[character.ocid],
+              onTap: () => onSelect(character),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Tooltip(
+            message: '캐릭터 추가',
+            child: SizedBox(
+              width: 52,
+              child: OutlinedButton(
+                onPressed: onAdd,
+                style: OutlinedButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  foregroundColor: AppColors.muted,
+                  side: const BorderSide(color: AppColors.softBorder),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Icon(Icons.add_rounded, size: 20),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SchedulerCharacterTab extends StatelessWidget {
+  const _SchedulerCharacterTab({
+    required this.character,
+    required this.selected,
+    required this.snapshot,
+    required this.onTap,
+  });
+
+  final NexonCharacterSummary character;
+  final bool selected;
+  final SchedulerSnapshot? snapshot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = snapshot;
+    final bossDone = data == null
+        ? null
+        : data.weeklyBossClearCount ??
+            data.bossItems
+                .where(_isDashboardWeeklyBoss)
+                .where((item) => item.done)
+                .length;
+    final notLoggedIn = data != null && data.dailyItems.isEmpty;
+
+    return Material(
+      color: selected ? const Color(0xFFFFF4EC) : AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 6, 14, 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.navAccent : AppColors.softBorder,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 34,
+                height: 34,
+                child: _WorldImage(character: character, radius: 10),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _displayCharacterName(character),
+                    style: TextStyle(
+                      color: selected ? AppColors.navAccent : AppColors.text,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  Text(
+                    'Lv.${character.characterLevel ?? '-'}'
+                    '${bossDone == null ? '' : ' · 보스 $bossDone/12'}',
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              if (notLoggedIn) ...[
+                const SizedBox(width: 8),
+                const Tooltip(
+                  message: '오늘 미접속',
+                  child: CircleAvatar(
+                    radius: 3.5,
+                    backgroundColor: Color(0xFFE0524F),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
