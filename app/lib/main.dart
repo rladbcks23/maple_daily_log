@@ -4297,6 +4297,13 @@ class _DashboardPanel extends StatelessWidget {
     }
 
     var weeklyBossClearCount = 0;
+    // 이전 요약과 같은 기준: 등록된 캐릭터당 주 12개
+    final weeklyBossClearLimit = characters.length * 12;
+    var dailyDoneCount = 0;
+    var dailyTotalCount = 0;
+    var notLoggedInCount = 0;
+    var crystalMesos = 0;
+    var solErdaEnergy = 0;
     var loadedCharacterCount = 0;
     for (final character in characters) {
       final snapshot = snapshots[character.ocid];
@@ -4308,6 +4315,18 @@ class _DashboardPanel extends StatelessWidget {
           snapshot.bossItems.where(_isDashboardWeeklyBoss).toList();
       weeklyBossClearCount += snapshot.weeklyBossClearCount ??
           weeklyBosses.where((item) => item.done).length;
+      dailyDoneCount += snapshot.dailyItems.where((item) => item.done).length;
+      dailyTotalCount += snapshot.dailyItems.length;
+      if (snapshot.dailyItems.isEmpty) {
+        notLoggedInCount++;
+      }
+      final reward = _buildWeeklyRewardSummary(
+        character: character,
+        snapshot: snapshot,
+        partySchedules: partySchedules,
+      );
+      crystalMesos += reward.crystalMesos;
+      solErdaEnergy += reward.solErdaEnergy;
     }
 
     final weeklyContentCharacters = <String, List<String>>{};
@@ -4350,17 +4369,55 @@ class _DashboardPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const _DashboardSectionTitle(
-            title: '주간 보스 현황',
-            subtitle: '등록된 캐릭터당 주 12개 · 처치 기록 기준입니다.',
-          ),
-          const SizedBox(height: 12),
-          _AccountBossSummary(
-            clearCount: weeklyBossClearCount,
-            clearLimit: characters.length * 12,
-            loadedCharacterCount: loadedCharacterCount,
-            totalCharacterCount: characters.length,
-          ),
+          if (loadedCharacterCount == 0)
+            const _DashboardEmptyState(
+              message: '주간 보스 데이터를 아직 불러오지 못했습니다.\n캐릭터의 스케쥴러를 조회하면 현황이 표시됩니다.',
+            )
+          else
+            _DashboardKpiRow(
+              cards: [
+                _DashboardKpiCard(
+                  icon: Icons.local_fire_department_outlined,
+                  label: '주간 보스 완료',
+                  value: '$weeklyBossClearCount',
+                  unit: '/ $weeklyBossClearLimit',
+                  progress: weeklyBossClearLimit == 0
+                      ? 0
+                      : weeklyBossClearCount / weeklyBossClearLimit,
+                  progressColor: AppColors.primary,
+                  caption:
+                      '남은 보스 ${math.max(0, weeklyBossClearLimit - weeklyBossClearCount)}개 · 목요일 초기화',
+                ),
+                _DashboardKpiCard(
+                  icon: Icons.checklist_rounded,
+                  label: '일일 콘텐츠 완료',
+                  value: '$dailyDoneCount',
+                  unit: '/ $dailyTotalCount',
+                  progress: dailyTotalCount == 0
+                      ? 0
+                      : dailyDoneCount / dailyTotalCount,
+                  progressColor: AppColors.navAccent,
+                  caption: notLoggedInCount > 0
+                      ? '오늘 미접속 캐릭터 $notLoggedInCount명'
+                      : '모든 캐릭터 오늘 접속함',
+                  captionHighlight: notLoggedInCount > 0,
+                ),
+                _DashboardKpiCard(
+                  icon: Icons.monetization_on_outlined,
+                  label: '이번 주 보스 수익',
+                  value: _formatMesos(crystalMesos),
+                  unit: crystalMesos > 0 ? '메소' : '',
+                  caption: '결정석 기준 · 조회된 캐릭터 $loadedCharacterCount / ${characters.length}명',
+                ),
+                _DashboardKpiCard(
+                  icon: Icons.auto_awesome_outlined,
+                  label: '솔 에르다 기운',
+                  value: solErdaEnergy > 0 ? '$solErdaEnergy' : '-',
+                  unit: solErdaEnergy > 0 ? '기운' : '',
+                  caption: '버프를 제외한 기본 획득량',
+                ),
+              ],
+            ),
           const SizedBox(height: 30),
           const _DashboardSectionTitle(
             title: '몬스터파크',
@@ -4449,114 +4506,136 @@ class _DashboardSectionTitle extends StatelessWidget {
   }
 }
 
-class _AccountBossSummary extends StatelessWidget {
-  const _AccountBossSummary({
-    required this.clearCount,
-    required this.clearLimit,
-    required this.loadedCharacterCount,
-    required this.totalCharacterCount,
-  });
+class _DashboardKpiRow extends StatelessWidget {
+  const _DashboardKpiRow({required this.cards});
 
-  final int clearCount;
-  final int clearLimit;
-  final int loadedCharacterCount;
-  final int totalCharacterCount;
+  final List<Widget> cards;
 
   @override
   Widget build(BuildContext context) {
-    if (loadedCharacterCount == 0) {
-      return const _DashboardEmptyState(
-        message: '주간 보스 데이터를 아직 불러오지 못했습니다.\n캐릭터의 스케쥴러를 조회하면 현황이 표시됩니다.',
-      );
-    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 900 ? 4 : 2;
+        const spacing = 14.0;
+        final width =
+            (constraints.maxWidth - spacing * (columns - 1)) / columns;
+        return Wrap(
+          spacing: spacing,
+          runSpacing: spacing,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        );
+      },
+    );
+  }
+}
 
-    final count = clearCount;
-    final limit = clearLimit;
-    final progress = limit == 0 ? 0.0 : (count / limit).clamp(0.0, 1.0);
-    final percentage = (progress * 100).round();
-    final remaining = (limit - count).clamp(0, limit);
+class _DashboardKpiCard extends StatelessWidget {
+  const _DashboardKpiCard({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.caption,
+    this.unit = '',
+    this.progress,
+    this.progressColor = AppColors.primary,
+    this.captionHighlight = false,
+  });
 
+  final IconData icon;
+  final String label;
+  final String value;
+  final String unit;
+  final String caption;
+  final double? progress;
+  final Color progressColor;
+  final bool captionHighlight;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
+      height: 136,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+      decoration: _dashboardCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 116,
-            height: 116,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  width: 108,
-                  height: 108,
-                  child: CircularProgressIndicator(
-                    value: progress,
-                    strokeWidth: 12,
-                    backgroundColor: AppColors.selected,
-                    color: AppColors.navAccent,
+          Row(
+            children: [
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3EA),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Icon(icon, size: 15, color: AppColors.navAccent),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$percentage%',
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const Text(
-                      '처치 완료',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 26),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '이번주 처치한 주간 보스',
-                  style: TextStyle(
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  value,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.text,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                  ),
+                ),
+              ),
+              if (unit.isNotEmpty) ...[
+                const SizedBox(width: 4),
+                Text(
+                  unit,
+                  style: const TextStyle(
                     color: AppColors.muted,
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  '$count / $limit',
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  '조회된 캐릭터 $loadedCharacterCount / $totalCharacterCount명 · 처치 기록 기준 · 남은 주간 보스 $remaining마리',
-                  style: const TextStyle(
-                    color: AppColors.muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ],
+            ],
+          ),
+          const Spacer(),
+          if (progress != null) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress!.clamp(0.0, 1.0),
+                minHeight: 5,
+                backgroundColor: const Color(0xFFEEF1F6),
+                color: progressColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            caption,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: captionHighlight ? const Color(0xFFD9534F) : AppColors.muted,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
