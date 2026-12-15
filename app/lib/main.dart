@@ -4853,12 +4853,16 @@ class _DashboardCharacterMiniCard extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  SizedBox(
-                    width: 36,
-                    height: 36,
-                    child: _CharacterImage(character: character, radius: 10),
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7F1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: _CharacterImage(character: character, radius: 12),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
