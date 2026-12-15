@@ -8225,18 +8225,12 @@ class _LockedFeaturePanel extends StatelessWidget {
                 .toList(),
             loading: noticeLoading,
             errorMessage: noticeErrorMessage,
-            sundayEvent: sundayEvent,
             onOpenSunday: () => onSelectSection(AppSection.sunday),
           ),
         AppSection.notices => _NoticeOverviewPanel(
             items: noticeItems
                 .where((item) => item.noticeType != 'event')
                 .toList(),
-            events: noticeItems
-                .where((item) => item.noticeType == 'event')
-                .toList(),
-            sundayEvent: sundayEvent,
-            onOpenSunday: () => onSelectSection(AppSection.sunday),
             loading: noticeLoading,
             errorMessage: noticeErrorMessage,
           ),
@@ -8886,14 +8880,12 @@ class _EventOverviewPanel extends StatefulWidget {
     required this.items,
     required this.loading,
     required this.errorMessage,
-    required this.sundayEvent,
     required this.onOpenSunday,
   });
 
   final List<NoticeItemSummary> items;
   final bool loading;
   final String? errorMessage;
-  final NoticeItemSummary? sundayEvent;
   final VoidCallback onOpenSunday;
 
   @override
@@ -8960,9 +8952,14 @@ class _EventOverviewPanelState extends State<_EventOverviewPanel> {
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
+                    final columns = constraints.maxWidth > 760 ? 3 : 2;
                     return GridView.count(
-                      crossAxisCount: constraints.maxWidth > 760 ? 3 : 2,
-                      childAspectRatio: 1.45,
+                      crossAxisCount: columns,
+                      // 카드 높이를 고정해 넓은 화면에서도 내용이 잘리지 않게 한다.
+                      childAspectRatio:
+                          (constraints.maxWidth - 14 * (columns - 1)) /
+                              columns /
+                              244,
                       crossAxisSpacing: 14,
                       mainAxisSpacing: 14,
                       padding: const EdgeInsets.only(bottom: 12),
@@ -8991,31 +8988,18 @@ class _EventOverviewPanelState extends State<_EventOverviewPanel> {
       ],
     );
 
-    return _NoticeFeedLayout(
-      main: main,
-      side: _NoticeSidePanel(
-        events: widget.items,
-        sundayEvent: widget.sundayEvent,
-        onOpenSunday: widget.onOpenSunday,
-      ),
-    );
+    return main;
   }
 }
 
 class _NoticeOverviewPanel extends StatefulWidget {
   const _NoticeOverviewPanel({
     required this.items,
-    required this.events,
-    required this.sundayEvent,
-    required this.onOpenSunday,
     required this.loading,
     required this.errorMessage,
   });
 
   final List<NoticeItemSummary> items;
-  final List<NoticeItemSummary> events;
-  final NoticeItemSummary? sundayEvent;
-  final VoidCallback onOpenSunday;
   final bool loading;
   final String? errorMessage;
 
@@ -9133,14 +9117,7 @@ class _NoticeOverviewPanelState extends State<_NoticeOverviewPanel> {
       ],
     );
 
-    return _NoticeFeedLayout(
-      main: main,
-      side: _NoticeSidePanel(
-        events: widget.events,
-        sundayEvent: widget.sundayEvent,
-        onOpenSunday: widget.onOpenSunday,
-      ),
-    );
+    return main;
   }
 }
 
@@ -9994,32 +9971,6 @@ class _NoticeListRow extends StatelessWidget {
   }
 }
 
-class _NoticeFeedLayout extends StatelessWidget {
-  const _NoticeFeedLayout({required this.main, required this.side});
-
-  final Widget main;
-  final Widget side;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 900) {
-          return main;
-        }
-        return Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(child: main),
-            const SizedBox(width: 18),
-            SizedBox(width: 280, child: side),
-          ],
-        );
-      },
-    );
-  }
-}
-
 class _NoticeSearchField extends StatelessWidget {
   const _NoticeSearchField({required this.onChanged});
 
@@ -10052,206 +10003,6 @@ class _NoticeSearchField extends StatelessWidget {
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(10),
             borderSide: const BorderSide(color: AppColors.primary),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NoticeSidePanel extends StatelessWidget {
-  const _NoticeSidePanel({
-    required this.events,
-    required this.sundayEvent,
-    required this.onOpenSunday,
-  });
-
-  final List<NoticeItemSummary> events;
-  final NoticeItemSummary? sundayEvent;
-  final VoidCallback onOpenSunday;
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final endingSoon = [
-      for (final event in events)
-        if ((_noticeDaysLeft(event.eventEndAt, now) ?? 99) <= 7) event,
-    ]..sort(
-        (a, b) => _noticeDaysLeft(a.eventEndAt, now)!
-            .compareTo(_noticeDaysLeft(b.eventEndAt, now)!),
-      );
-
-    return SingleChildScrollView(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _SundaySummaryCard(event: sundayEvent, onTap: onOpenSunday),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-            decoration: _dashboardCardDecoration(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Row(
-                  children: [
-                    Icon(
-                      Icons.hourglass_bottom_rounded,
-                      size: 16,
-                      color: AppColors.primary,
-                    ),
-                    SizedBox(width: 6),
-                    Text(
-                      '곧 종료돼요',
-                      style: TextStyle(
-                        color: AppColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (endingSoon.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Text(
-                      '7일 안에 끝나는 이벤트가 없어요.',
-                      style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  )
-                else
-                  for (final event in endingSoon.take(6))
-                    _LinkTapArea(
-                      link: event.link,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 52,
-                              child: Text(
-                                _noticeDdayText(event.eventEndAt, now)!,
-                                style: TextStyle(
-                                  color: _noticeDaysLeft(
-                                              event.eventEndAt, now)! <=
-                                          3
-                                      ? const Color(0xFFE0524F)
-                                      : AppColors.text,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                event.title,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppColors.text,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SundaySummaryCard extends StatelessWidget {
-  const _SundaySummaryCard({required this.event, required this.onTap});
-
-  final NoticeItemSummary? event;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final sunday = event;
-    final dDay = sunday == null
-        ? null
-        : _noticeDdayText(
-            sunday.eventEndAt.isNotEmpty
-                ? sunday.eventEndAt
-                : sunday.eventStartAt,
-            DateTime.now(),
-          );
-
-    return Material(
-      color: const Color(0xFFFFF4EC),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFF6D3BA)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.navAccent,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.wb_sunny_outlined,
-                  size: 18,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      sunday == null ? '이번주 썬데이 메이플' : sunday.title,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.text,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      sunday == null
-                          ? '아직 이번주 공지가 없어요'
-                          : sunday.eventPeriodText,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFC0692F),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (dDay != null)
-                _NoticeBadge(
-                  text: dDay,
-                  background: Colors.white,
-                  foreground: AppColors.navAccent,
-                ),
-            ],
           ),
         ),
       ),
