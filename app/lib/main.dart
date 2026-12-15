@@ -4418,14 +4418,14 @@ class _DashboardPanel extends StatelessWidget {
                 ),
               ],
             ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 26),
           const _DashboardSectionTitle(
             title: '몬스터파크',
             subtitle: '월드당 일 14회 제한이며 등록된 캐릭터를 함께 표시합니다.',
           ),
           const SizedBox(height: 12),
           _MonsterParkSummary(items: monsterParkUsage),
-          const SizedBox(height: 30),
+          const SizedBox(height: 26),
           const _DashboardSectionTitle(
             title: '캐릭터별 진행 현황',
             subtitle: '등록한 캐릭터의 주간 보스와 일일 콘텐츠 완료 수',
@@ -4455,7 +4455,7 @@ class _DashboardPanel extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 26),
           const _DashboardSectionTitle(
             title: '주간 콘텐츠 완료 캐릭터',
             subtitle: '주간 제한 콘텐츠를 어느 캐릭터로 완료했는지 확인합니다.',
@@ -4488,7 +4488,7 @@ class _DashboardSectionTitle extends StatelessWidget {
           title,
           style: const TextStyle(
             color: AppColors.text,
-            fontSize: 18,
+            fontSize: 16,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -4497,8 +4497,8 @@ class _DashboardSectionTitle extends StatelessWidget {
           subtitle,
           style: const TextStyle(
             color: AppColors.muted,
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
           ),
         ),
       ],
@@ -4750,8 +4750,15 @@ class _CharacterProgressCard extends StatelessWidget {
 
 BoxDecoration _dashboardCardDecoration() => BoxDecoration(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(8),
-      border: Border.all(color: AppColors.border),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.softBorder),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0A1E2A4A),
+          blurRadius: 12,
+          offset: Offset(0, 3),
+        ),
+      ],
     );
 
 class _DashboardCharacterHeader extends StatelessWidget {
