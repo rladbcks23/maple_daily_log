@@ -4647,39 +4647,68 @@ class _DashboardPanel extends StatelessWidget {
                 ),
               ],
             ),
-          const SizedBox(height: 26),
-          const _DashboardSectionTitle(
-            title: '몬스터파크',
-            subtitle: '월드당 일 14회 제한이며 등록된 캐릭터를 함께 표시합니다.',
-          ),
-          const SizedBox(height: 12),
-          _MonsterParkSummary(items: monsterParkUsage),
-          const SizedBox(height: 26),
-          const _DashboardSectionTitle(
-            title: '캐릭터별 진행 현황',
-            subtitle: '등록한 캐릭터의 주간 보스와 일일 콘텐츠 완료 수',
-          ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           LayoutBuilder(
             builder: (context, constraints) {
-              final cardWidth = constraints.maxWidth >= 900
-                  ? (constraints.maxWidth - 18) / 2
-                  : constraints.maxWidth;
-              return Wrap(
-                spacing: 18,
-                runSpacing: 18,
+              final characterSection = _DashboardSectionCard(
+                icon: Icons.groups_outlined,
+                title: '캐릭터별 진행 현황',
+                subtitle: '${characters.length}캐릭터',
+                child: LayoutBuilder(
+                  builder: (context, inner) {
+                    final columns = inner.maxWidth >= 620
+                        ? 3
+                        : inner.maxWidth >= 400
+                            ? 2
+                            : 1;
+                    final cardWidth =
+                        (inner.maxWidth - 12 * (columns - 1)) / columns;
+                    return Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      children: [
+                        for (final character in characters)
+                          SizedBox(
+                            width: cardWidth,
+                            child: _DashboardCharacterMiniCard(
+                              character: character,
+                              snapshot: snapshots[character.ocid],
+                              onTap: () => onOpenCharacterScheduler(character),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              );
+              final sideSection = Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final character in characters)
-                    SizedBox(
-                      width: cardWidth,
-                      child: _CharacterProgressCard(
-                        character: character,
-                        snapshot: snapshots[character.ocid],
-                        partySchedules: partySchedules,
-                        onOpenScheduler: () =>
-                            onOpenCharacterScheduler(character),
-                      ),
-                    ),
+                  _TodayPartyCard(
+                    schedules: partySchedules,
+                    isCleared: (schedule) =>
+                        _isPartyScheduleClearedBySnapshots(schedule, snapshots),
+                  ),
+                  const SizedBox(height: 16),
+                  _MonsterParkCard(items: monsterParkUsage),
+                ],
+              );
+              if (constraints.maxWidth < 880) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    characterSection,
+                    const SizedBox(height: 16),
+                    sideSection,
+                  ],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: characterSection),
+                  const SizedBox(width: 16),
+                  SizedBox(width: 320, child: sideSection),
                 ],
               );
             },
@@ -4698,6 +4727,565 @@ class _DashboardPanel extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+BoxDecoration _dashboardCardDecoration() => BoxDecoration(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: AppColors.softBorder),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x0A1E2A4A),
+          blurRadius: 12,
+          offset: Offset(0, 3),
+        ),
+      ],
+    );
+
+class _DashboardSectionCard extends StatelessWidget {
+  const _DashboardSectionCard({
+    required this.icon,
+    required this.title,
+    required this.child,
+    this.subtitle,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      decoration: _dashboardCardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF3EA),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 16, color: AppColors.navAccent),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    subtitle!,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _DashboardCharacterMiniCard extends StatelessWidget {
+  const _DashboardCharacterMiniCard({
+    required this.character,
+    required this.snapshot,
+    required this.onTap,
+  });
+
+  final NexonCharacterSummary character;
+  final SchedulerSnapshot? snapshot;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = snapshot;
+    final bossDone = data == null
+        ? 0
+        : data.weeklyBossClearCount ??
+            data.bossItems
+                .where(_isDashboardWeeklyBoss)
+                .where((item) => item.done)
+                .length;
+    final dailyDone =
+        data?.dailyItems.where((item) => item.done).length ?? 0;
+    final dailyTotal = data?.dailyItems.length ?? 0;
+    final loggedIn = data != null && data.dailyItems.isNotEmpty;
+    final allDone = loggedIn && dailyDone == dailyTotal && bossDone >= 12;
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.softBorder),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: _CharacterImage(character: character, radius: 10),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _displayCharacterName(character),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.text,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        Text(
+                          '${character.worldName} · ${character.characterClass}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Text(
+                    '${character.characterLevel ?? '-'}',
+                    style: const TextStyle(
+                      color: AppColors.text,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _MiniProgress(
+                label: '주간 보스',
+                done: bossDone,
+                total: 12,
+                color: AppColors.primary,
+              ),
+              const SizedBox(height: 8),
+              _MiniProgress(
+                label: '일일 콘텐츠',
+                done: dailyDone,
+                total: dailyTotal,
+                color: AppColors.navAccent,
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                children: [
+                  _StatusChip(
+                    label: data == null
+                        ? '조회 전'
+                        : loggedIn
+                            ? '오늘 접속함'
+                            : '오늘 미접속',
+                    tone: data == null
+                        ? _StatusTone.neutral
+                        : loggedIn
+                            ? _StatusTone.neutral
+                            : _StatusTone.danger,
+                  ),
+                  if (allDone)
+                    const _StatusChip(
+                      label: '숙제 끝!',
+                      tone: _StatusTone.success,
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniProgress extends StatelessWidget {
+  const _MiniProgress({
+    required this.label,
+    required this.done,
+    required this.total,
+    required this.color,
+  });
+
+  final String label;
+  final int done;
+  final int total;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              label,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              '$done / $total',
+              style: const TextStyle(
+                color: AppColors.text,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: LinearProgressIndicator(
+            value: total == 0 ? 0 : (done / total).clamp(0, 1).toDouble(),
+            minHeight: 5,
+            color: color,
+            backgroundColor: const Color(0xFFEEF0F4),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+enum _StatusTone { neutral, success, danger }
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.label, required this.tone});
+
+  final String label;
+  final _StatusTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final (background, foreground) = switch (tone) {
+      _StatusTone.success => (const Color(0xFFE6F6EC), const Color(0xFF2E9B5B)),
+      _StatusTone.danger => (const Color(0xFFFDECEC), const Color(0xFFE0524F)),
+      _StatusTone.neutral => (const Color(0xFFF1F3F7), AppColors.muted),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: foreground,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _TodayPartyCard extends StatelessWidget {
+  const _TodayPartyCard({required this.schedules, required this.isCleared});
+
+  final List<PartySchedule> schedules;
+  final bool Function(PartySchedule schedule) isCleared;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final todays = <(PartySchedule, DateTime)>[];
+    for (final schedule in schedules) {
+      final start = schedule.currentScheduleFrom(now);
+      if (DateTime(start.year, start.month, start.day) == today) {
+        todays.add((schedule, start));
+      }
+    }
+    todays.sort((a, b) => a.$2.compareTo(b.$2));
+    final nextIndex = todays.indexWhere(
+      (entry) => entry.$2.isAfter(now) && !isCleared(entry.$1),
+    );
+
+    return _DashboardSectionCard(
+      icon: Icons.event_available_outlined,
+      title: '오늘의 파티 일정',
+      subtitle: '${now.month}월 ${now.day}일 (${_partyWeekdayShortLabel(now.weekday)})',
+      child: todays.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                '오늘 예정된 파티 일정이 없어요.',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          : Column(
+              children: [
+                for (var i = 0; i < todays.length; i++)
+                  _TodayPartyRow(
+                    schedule: todays[i].$1,
+                    start: todays[i].$2,
+                    now: now,
+                    cleared: isCleared(todays[i].$1),
+                    highlighted: i == nextIndex,
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _TodayPartyRow extends StatelessWidget {
+  const _TodayPartyRow({
+    required this.schedule,
+    required this.start,
+    required this.now,
+    required this.cleared,
+    required this.highlighted,
+  });
+
+  final PartySchedule schedule;
+  final DateTime start;
+  final DateTime now;
+  final bool cleared;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    final passed = !start.isAfter(now);
+    final dimmed = cleared || passed;
+    final minutesLeft = start.difference(now).inMinutes;
+    final String status;
+    if (cleared) {
+      status = '완료';
+    } else if (passed) {
+      status = '지남';
+    } else if (minutesLeft < 60) {
+      status = '$minutesLeft분 후';
+    } else {
+      status = '${minutesLeft ~/ 60}시간 후';
+    }
+    final time =
+        '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: highlighted ? const Color(0xFFFFF4EC) : null,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 42,
+            child: Text(
+              time,
+              style: TextStyle(
+                color: highlighted
+                    ? AppColors.navAccent
+                    : dimmed
+                        ? AppColors.disabled
+                        : AppColors.text,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          Opacity(
+            opacity: dimmed ? 0.5 : 1,
+            child: _BossIconImage(
+              bossName: schedule.bossName,
+              size: 26,
+              fallbackTextColor: AppColors.text,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${schedule.bossName} ${schedule.difficulty}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: dimmed ? AppColors.muted : AppColors.text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    decoration: cleared ? TextDecoration.lineThrough : null,
+                    decorationColor: AppColors.muted,
+                  ),
+                ),
+                Text(
+                  schedule.members.isEmpty
+                      ? '싱글 플레이'
+                      : schedule.members.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+            decoration: BoxDecoration(
+              color: highlighted
+                  ? AppColors.navAccent
+                  : const Color(0xFFF1F3F7),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              status,
+              style: TextStyle(
+                color: highlighted ? Colors.white : AppColors.muted,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MonsterParkCard extends StatelessWidget {
+  const _MonsterParkCard({required this.items});
+
+  final List<_MonsterParkWorldUsage> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return _DashboardSectionCard(
+      icon: Icons.confirmation_number_outlined,
+      title: '몬스터파크',
+      subtitle: '월드당 일 14회',
+      child: items.isEmpty
+          ? const Text(
+              '몬스터파크 데이터를 아직 불러오지 못했어요.',
+              style: TextStyle(
+                color: AppColors.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            )
+          : Column(
+              children: [
+                for (final item in items)
+                  Tooltip(
+                    message: item.characterNames.join(', '),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 64,
+                            child: Text(
+                              item.worldName,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                for (var i = 0; i < 14; i++)
+                                  Expanded(
+                                    child: Container(
+                                      height: 10,
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 1,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: i < (item.totalCount ?? 0)
+                                            ? AppColors.primary
+                                            : const Color(0xFFE8EBF2),
+                                        borderRadius:
+                                            BorderRadius.circular(2),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              item.totalCount == null
+                                  ? '-'
+                                  : '${item.totalCount}/14',
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: AppColors.text,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
     );
   }
 }
@@ -4873,235 +5461,6 @@ class _DashboardKpiCard extends StatelessWidget {
   }
 }
 
-class _CharacterProgressCard extends StatelessWidget {
-  const _CharacterProgressCard({
-    required this.character,
-    required this.snapshot,
-    required this.partySchedules,
-    required this.onOpenScheduler,
-  });
-
-  final NexonCharacterSummary character;
-  final SchedulerSnapshot? snapshot;
-  final List<PartySchedule> partySchedules;
-  final VoidCallback onOpenScheduler;
-
-  @override
-  Widget build(BuildContext context) {
-    if (snapshot == null) {
-      return Container(
-        padding: const EdgeInsets.all(20),
-        decoration: _dashboardCardDecoration(),
-        child: _DashboardCharacterHeader(
-            character: character,
-            onTap: onOpenScheduler,
-            child: const Text(
-              '스케쥴러 데이터가 없습니다.',
-              style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600),
-            )),
-      );
-    }
-
-    final weeklyBosses = snapshot!.bossItems
-        .where((item) => _isDashboardWeeklyBoss(item))
-        .toList();
-    final completedBosses = snapshot!.weeklyBossClearCount ??
-        weeklyBosses.where((item) => item.done).length;
-    final weeklyBossLimit = snapshot!.weeklyBossClearLimit ?? 12;
-    final completedDaily =
-        snapshot!.dailyItems.where((item) => item.done).length;
-    final rewardSummary = _buildWeeklyRewardSummary(
-      character: character,
-      snapshot: snapshot!,
-      partySchedules: partySchedules,
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: _dashboardCardDecoration(),
-      child: _DashboardCharacterHeader(
-        character: character,
-        onTap: onOpenScheduler,
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: _CharacterMetric(
-                    icon: Icons.shield_outlined,
-                    label: '주간 보스',
-                    value: '$completedBosses / $weeklyBossLimit',
-                  ),
-                ),
-                Container(width: 1, height: 42, color: AppColors.border),
-                Expanded(
-                  child: _CharacterMetric(
-                    icon: Icons.today_outlined,
-                    label: '일일 콘텐츠',
-                    value: '$completedDaily / ${snapshot!.dailyItems.length}',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Container(height: 1, color: AppColors.border),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: _CharacterMetric(
-                    icon: Icons.monetization_on_outlined,
-                    label: '주간 보스 수익',
-                    value: _formatMesos(rewardSummary.crystalMesos),
-                    tooltipMessage: rewardSummary.crystalMesosTooltip,
-                  ),
-                ),
-                Container(width: 1, height: 42, color: AppColors.border),
-                Expanded(
-                  child: _CharacterMetric(
-                    icon: Icons.auto_awesome_outlined,
-                    label: '솔 에르다 기운',
-                    value: _formatSolErdaEnergy(rewardSummary.solErdaEnergy),
-                    tooltipMessage: '버프를 제외한 기본 획득량입니다.',
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-BoxDecoration _dashboardCardDecoration() => BoxDecoration(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: AppColors.softBorder),
-      boxShadow: const [
-        BoxShadow(
-          color: Color(0x0A1E2A4A),
-          blurRadius: 12,
-          offset: Offset(0, 3),
-        ),
-      ],
-    );
-
-class _DashboardCharacterHeader extends StatelessWidget {
-  const _DashboardCharacterHeader({
-    required this.character,
-    required this.child,
-    this.onTap,
-  });
-
-  final NexonCharacterSummary character;
-  final Widget child;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        MouseRegion(
-          cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(4),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
-                child: Text(
-                  character.characterName,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          '${character.worldName} · Lv.${character.characterLevel ?? '-'}',
-          style: const TextStyle(
-            color: AppColors.muted,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 18),
-        child,
-      ],
-    );
-  }
-}
-
-class _CharacterMetric extends StatelessWidget {
-  const _CharacterMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-    this.tooltipMessage,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final String? tooltipMessage;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Icon(icon, size: 20, color: AppColors.navAccent),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (tooltipMessage != null) ...[
-              const SizedBox(width: 4),
-              Tooltip(
-                message: tooltipMessage!,
-                waitDuration: const Duration(milliseconds: 250),
-                child: const Icon(
-                  Icons.info_outline_rounded,
-                  color: AppColors.navAccent,
-                  size: 16,
-                ),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: const TextStyle(
-            color: AppColors.text,
-            fontSize: 17,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class _WeeklyRewardSummary {
   const _WeeklyRewardSummary({
     required this.crystalMesos,
@@ -5237,13 +5596,6 @@ String _formatMesos(int mesos) {
   return mesos.toString();
 }
 
-String _formatSolErdaEnergy(int energy) {
-  if (energy <= 0) {
-    return '-';
-  }
-  return '$energy기운';
-}
-
 bool _isSeasonBossReward(String title) {
   final normalized = _normalizePartyBossValue(title);
   return normalized.contains('시즌보스') || normalized.contains('메이린');
@@ -5305,99 +5657,6 @@ List<_MonsterParkWorldUsage> _buildMonsterParkUsage(
 
 bool _isMonsterParkItem(SchedulerItemSummary item) {
   return item.title.replaceAll(' ', '').contains('몬스터파크');
-}
-
-class _MonsterParkSummary extends StatelessWidget {
-  const _MonsterParkSummary({required this.items});
-
-  final List<_MonsterParkWorldUsage> items;
-
-  @override
-  Widget build(BuildContext context) {
-    if (items.isEmpty) {
-      return const _DashboardEmptyState(
-        message: '몬스터파크 데이터를 아직 불러오지 못했습니다.',
-      );
-    }
-
-    return Column(
-      children: [
-        for (final item in items)
-          Container(
-            width: double.infinity,
-            margin: const EdgeInsets.only(bottom: 12),
-            padding: const EdgeInsets.all(20),
-            decoration: _dashboardCardDecoration(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        item.worldName,
-                        style: const TextStyle(
-                          color: AppColors.text,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      item.totalCount == null
-                          ? '조회 필요'
-                          : '${item.totalCount} / 14',
-                      style: const TextStyle(
-                        color: AppColors.navAccent,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final characterName in item.characterNames)
-                      _MonsterParkCharacterChip(
-                        characterName: characterName,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-class _MonsterParkCharacterChip extends StatelessWidget {
-  const _MonsterParkCharacterChip({required this.characterName});
-
-  final String characterName;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: AppColors.completionTag,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: AppColors.completionTagBorder),
-      ),
-      child: Text(
-        characterName,
-        style: const TextStyle(
-          color: AppColors.completionTagText,
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
 }
 
 class _SharedWeeklyContentRule {
