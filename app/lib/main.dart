@@ -831,13 +831,13 @@ class AppColors {
 }
 
 enum AppSection {
-  dashboard('대시보드', Icons.dashboard_outlined),
-  character('캐릭터 선택', Icons.person_add_alt_1_rounded),
-  scheduler('스케쥴러', Icons.event_note_rounded),
-  party('파티 일정', Icons.groups_2_outlined),
-  events('진행중인 이벤트', Icons.celebration_rounded),
-  notices('공지사항', Icons.campaign_rounded),
-  sunday('이번주 썬데이', Icons.wb_sunny_rounded),
+  dashboard('대시보드', Icons.grid_view_rounded),
+  character('캐릭터 관리', Icons.manage_accounts_outlined),
+  scheduler('스케쥴러', Icons.checklist_rounded),
+  party('파티 일정', Icons.event_outlined),
+  events('진행중인 이벤트', Icons.card_giftcard_outlined),
+  notices('공지사항', Icons.campaign_outlined),
+  sunday('이번주 썬데이', Icons.wb_sunny_outlined),
   settings('설정', Icons.settings_outlined);
 
   const AppSection(this.label, this.icon);
@@ -2689,69 +2689,66 @@ class _AppSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasCharacter = selectedCharacter != null;
 
+    Widget navItem(AppSection section, {bool? enabled}) {
+      return _SidebarNavItem(
+        section: section,
+        label: _sectionLabel(section, noticeItems),
+        selected: currentSection == section,
+        enabled: enabled ?? true,
+        onPressed: () => onSelectSection(section),
+      );
+    }
+
     return Container(
-      width: 264,
+      width: 232,
       decoration: const BoxDecoration(
         color: AppColors.sidebar,
         border: Border(right: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 22, 16, 18),
+          padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const _SidebarBrand(),
-              const SizedBox(height: 18),
-              _SidebarNavItem(
-                section: AppSection.dashboard,
-                selected: currentSection == AppSection.dashboard,
-                enabled: true,
-                onPressed: () => onSelectSection(AppSection.dashboard),
-              ),
               const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14, horizontal: 4),
+                padding: EdgeInsets.symmetric(horizontal: 6),
+                child: _SidebarBrand(),
+              ),
+              const SizedBox(height: 22),
+              navItem(AppSection.dashboard),
+              for (final section in const [
+                AppSection.scheduler,
+                AppSection.party,
+                AppSection.events,
+                AppSection.notices,
+                AppSection.sunday,
+              ])
+                navItem(
+                  section,
+                  enabled: hasCharacter || section == AppSection.party,
+                ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 10, horizontal: 8),
                 child: Divider(height: 1, color: AppColors.border),
               ),
+              navItem(AppSection.settings),
+              const Spacer(),
               _SidebarCharacterButton(
                 selectedCharacter: selectedCharacter,
                 selected: currentSection == AppSection.character,
                 onPressed: onAddCharacter,
               ),
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-                child: Divider(height: 1, color: AppColors.border),
+              const SizedBox(height: 10),
+              const Text(
+                'v$appCurrentVersion',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: AppColors.disabled,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-              for (final section in AppSection.values)
-                if (section != AppSection.dashboard &&
-                    section != AppSection.character &&
-                    section != AppSection.settings) ...[
-                  _SidebarNavItem(
-                    section: section,
-                    label: _sectionLabel(section, noticeItems),
-                    selected: currentSection == section,
-                    enabled: hasCharacter || section == AppSection.party,
-                    onPressed: () => onSelectSection(section),
-                  ),
-                  if (section == AppSection.party)
-                    const Padding(
-                      padding:
-                          EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-                      child: Divider(height: 1, color: AppColors.border),
-                    ),
-                ],
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 14, horizontal: 4),
-                child: Divider(height: 1, color: AppColors.border),
-              ),
-              _SidebarNavItem(
-                section: AppSection.settings,
-                label: _sectionLabel(AppSection.settings, noticeItems),
-                selected: currentSection == AppSection.settings,
-                enabled: true,
-                onPressed: () => onSelectSection(AppSection.settings),
-              ),
-              const Spacer(),
             ],
           ),
         ),
@@ -2768,10 +2765,19 @@ class _SidebarBrand extends StatelessWidget {
     return Row(
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: 38,
+          height: 38,
           clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33E98946),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ],
+          ),
           child: Image.asset(
             'assets/images/app_logo.png',
             fit: BoxFit.cover,
@@ -2783,16 +2789,16 @@ class _SidebarBrand extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '메이플 숙제알리미',
+                '숙제알리미',
                 style: TextStyle(
                   color: AppColors.text,
-                  fontSize: 17,
+                  fontSize: 16,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               SizedBox(height: 2),
               Text(
-                '놓친 숙제, 이제 안 놓치게',
+                '오늘도 빠짐없이!',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: 11,
@@ -2824,35 +2830,26 @@ class _SidebarCharacterButton extends StatelessWidget {
 
     return Material(
       color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onPressed,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: selected ? AppColors.navBorder : AppColors.border,
+              color: selected ? AppColors.navAccent : AppColors.border,
             ),
           ),
           child: Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                clipBehavior: Clip.antiAlias,
-                decoration:
-                    BoxDecoration(borderRadius: BorderRadius.circular(12)),
-                child: character == null
-                    ? const ColoredBox(
-                        color: Color(0xFFFFF4EC),
-                        child: Icon(
-                          Icons.person_add_alt_1_rounded,
-                          color: AppColors.navAccent,
-                        ),
-                      )
-                    : _WorldImage(character: character, radius: 12),
+              Icon(
+                character == null
+                    ? Icons.person_add_alt_1_outlined
+                    : Icons.manage_accounts_outlined,
+                size: 18,
+                color: AppColors.navAccent,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -2860,21 +2857,19 @@ class _SidebarCharacterButton extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      character == null
-                          ? '캐릭터 추가'
-                          : _displayCharacterName(character),
+                      character == null ? '캐릭터 추가' : '캐릭터 관리',
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.text,
                         fontSize: 13,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       character == null
                           ? '먼저 알림 대상을 선택'
-                          : _characterDescription(character),
+                          : _displayCharacterName(character),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: AppColors.muted,
@@ -2885,10 +2880,12 @@ class _SidebarCharacterButton extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: AppColors.muted,
-              ),
+              if (character != null)
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: _WorldImage(character: character, radius: 12),
+                ),
             ],
           ),
         ),
@@ -2914,39 +2911,56 @@ class _SidebarNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final active = selected && enabled;
     final color = !enabled
         ? AppColors.disabled
-        : selected
+        : active
             ? Colors.white
             : AppColors.text;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      padding: const EdgeInsets.symmetric(vertical: 2),
       child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(13),
+        color: active ? AppColors.navAccent : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
         child: InkWell(
           onTap: onPressed,
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: BorderRadius.circular(12),
+          hoverColor: const Color(0x14E98946),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color:
-                  selected && enabled ? AppColors.navAccent : AppColors.surface,
-              borderRadius: BorderRadius.circular(13),
-              border: Border.all(
-                color: selected && enabled
-                    ? AppColors.navAccent
-                    : AppColors.navBorder,
-              ),
-            ),
-            child: Text(
-              label ?? section.label,
-              style: TextStyle(
-                color: color,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            decoration: active
+                ? BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x40E98946),
+                        blurRadius: 12,
+                        offset: Offset(0, 4),
+                      ),
+                    ],
+                  )
+                : null,
+            child: Row(
+              children: [
+                Icon(
+                  section.icon,
+                  size: 18,
+                  color: active ? Colors.white : (enabled ? AppColors.muted : AppColors.disabled),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Text(
+                    label ?? section.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 14,
+                      fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -3032,46 +3046,61 @@ class _MainPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final sectionLabel = _sectionLabel(currentSection, noticeItems);
 
+    final showRefresh = currentSection == AppSection.scheduler ||
+        currentSection == AppSection.events ||
+        currentSection == AppSection.notices ||
+        currentSection == AppSection.sunday;
+    final isSchedulerSection = currentSection == AppSection.scheduler;
+
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(32, 26, 32, 32),
+        padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Text(
-                  sectionLabel,
-                  style: const TextStyle(
-                    color: AppColors.text,
-                    fontSize: 25,
-                    fontWeight: FontWeight.w900,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        sectionLabel,
+                        style: const TextStyle(
+                          color: AppColors.text,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _sectionDescription(currentSection),
+                        style: const TextStyle(
+                          color: AppColors.muted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                if (currentSection == AppSection.scheduler ||
-                    currentSection == AppSection.events ||
-                    currentSection == AppSection.notices ||
-                    currentSection == AppSection.sunday) ...[
-                  const SizedBox(width: 5),
-                  Tooltip(
-                    message: '강제 새로고침',
-                    child: _RefreshButton(
-                      refreshing: currentSection == AppSection.scheduler
-                          ? isSchedulerRefreshing
-                          : isNoticeRefreshing,
-                      enabled: !(currentSection == AppSection.scheduler
-                          ? isSchedulerLoading || isSchedulerRefreshing
-                          : isNoticeLoading || isNoticeRefreshing),
-                      onPressed: () => onRefresh(),
-                    ),
+                if (showRefresh)
+                  _RefreshButton(
+                    refreshing: isSchedulerSection
+                        ? isSchedulerRefreshing
+                        : isNoticeRefreshing,
+                    enabled: !(isSchedulerSection
+                        ? isSchedulerLoading || isSchedulerRefreshing
+                        : isNoticeLoading || isNoticeRefreshing),
+                    onPressed: () => onRefresh(),
                   ),
-                ],
-                const Spacer(),
                 if (currentSection == AppSection.settings)
                   _FeedbackButton(onPressed: onOpenFeedback),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Expanded(
               child: switch (currentSection) {
                 AppSection.dashboard => _DashboardPanel(
@@ -4085,22 +4114,33 @@ class _RefreshButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      onPressed: enabled ? onPressed : null,
-      icon: refreshing
-          ? const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.2,
-                color: AppColors.navAccent,
-              ),
-            )
-          : const Icon(Icons.refresh_rounded),
-      color: AppColors.navAccent,
-      disabledColor: AppColors.disabled,
-      iconSize: 22,
-      visualDensity: VisualDensity.compact,
+    return Tooltip(
+      message: '강제 새로고침',
+      child: OutlinedButton.icon(
+        onPressed: enabled ? onPressed : null,
+        icon: refreshing
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.navAccent,
+                ),
+              )
+            : const Icon(Icons.refresh_rounded, size: 16),
+        label: const Text('새로고침'),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.text,
+          disabledForegroundColor: AppColors.disabled,
+          side: const BorderSide(color: AppColors.border),
+          backgroundColor: AppColors.surface,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -8309,6 +8349,19 @@ class _SundayContentPanel extends StatelessWidget {
       },
     );
   }
+}
+
+String _sectionDescription(AppSection section) {
+  return switch (section) {
+    AppSection.dashboard => '모든 캐릭터의 이번 주 숙제와 보스 현황을 한눈에 확인하세요.',
+    AppSection.character => '알림을 받을 캐릭터를 고르고 순서를 정리하세요.',
+    AppSection.scheduler => '캐릭터별 일간·주간 숙제와 보스 처치 현황을 체크하세요.',
+    AppSection.party => '보스 파티 일정을 등록하고 시작 전에 알림을 받으세요.',
+    AppSection.events => '진행 중인 이벤트와 캐시샵 소식을 모아봤어요.',
+    AppSection.notices => '점검, 패치, 보상 지급 등 공식 공지를 확인하세요.',
+    AppSection.sunday => '일요일 하루만 열리는 혜택을 미리 확인하세요.',
+    AppSection.settings => '알림, API 연동, 앱 업데이트를 관리하세요.',
+  };
 }
 
 String _sectionLabel(AppSection section, List<NoticeItemSummary> noticeItems) {
