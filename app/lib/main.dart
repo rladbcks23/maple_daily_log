@@ -7516,12 +7516,16 @@ class _SchedulerOverviewPanel extends StatelessWidget {
           children: [
             _SchedulerCard(
               title: '일일 콘텐츠',
+              icon: Icons.wb_sunny_outlined,
+              subtitle: '매일 00:00 초기화',
               items: dailyItems,
               emptyMessage: '오늘 접속 기록이 아직 없어요.\n게임 접속 후 잠시 뒤 다시 확인해주세요.',
             ),
             const SizedBox(height: 20),
             _SchedulerCard(
               title: '주간 콘텐츠',
+              icon: Icons.calendar_month_outlined,
+              subtitle: '목요일 00:00 초기화',
               items: data.weeklyItems,
               emptyMessage: '이번주에 완료한 주간 콘텐츠가 없습니다.\n게임에 접속하여 주간 퀘스트를 완료 해주세요.',
             ),
@@ -7539,12 +7543,16 @@ class _SchedulerOverviewPanel extends StatelessWidget {
               children: [
                 _SchedulerCard(
                   title: '일일 콘텐츠',
+                  icon: Icons.wb_sunny_outlined,
+                  subtitle: '매일 00:00 초기화',
                   items: dailyItems,
                   emptyMessage: '오늘 접속 기록이 아직 없어요.\n게임 접속 후 잠시 뒤 다시 확인해주세요.',
                 ),
                 const SizedBox(height: 20),
                 _SchedulerCard(
                   title: '주간 콘텐츠',
+                  icon: Icons.calendar_month_outlined,
+                  subtitle: '목요일 00:00 초기화',
                   items: data.weeklyItems,
                   emptyMessage:
                       '이번주에 완료한 주간 콘텐츠가 없습니다.\n게임에 접속하여 주간 퀘스트를 완료 해주세요.',
@@ -7639,61 +7647,157 @@ SchedulerItemSummary _dailyQuestGroupItem(
   );
 }
 
+class _SchedulerCardShell extends StatelessWidget {
+  const _SchedulerCardShell({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.doneCount,
+    required this.totalCount,
+    required this.child,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final int doneCount;
+  final int totalCount;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = totalCount == 0 ? 0.0 : doneCount / totalCount;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.softBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A1E2A4A),
+            blurRadius: 12,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: AppColors.selected,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 16, color: AppColors.primary),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.text,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  subtitle,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppColors.muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (totalCount > 0)
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(
+                        text: '$doneCount',
+                        style: const TextStyle(color: AppColors.primary),
+                      ),
+                      TextSpan(
+                        text: ' / $totalCount',
+                        style: const TextStyle(color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+            ],
+          ),
+          if (totalCount > 0) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 5,
+                backgroundColor: const Color(0xFFEEF1F6),
+                color: AppColors.primary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
 class _SchedulerCard extends StatelessWidget {
   const _SchedulerCard({
     required this.title,
     required this.items,
+    this.icon = Icons.wb_sunny_outlined,
+    this.subtitle = '',
     this.emptyMessage = '아직 조회된 숙제 정보가 없어요.\n게임 접속 후 잠시 뒤 다시 확인해주세요.',
   });
 
   final String title;
   final List<SchedulerItemSummary> items;
+  final IconData icon;
+  final String subtitle;
   final String emptyMessage;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.softBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: AppColors.primary,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
+    return _SchedulerCardShell(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      doneCount: items.where((item) => item.done).length,
+      totalCount: items.length,
+      child: items.isEmpty
+          ? Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                emptyMessage,
+                style: const TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.45,
+                ),
               ),
+            )
+          : Column(
+              children:
+                  items.map((item) => _SchedulerItemRow(item: item)).toList(),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-            child: items.isEmpty
-                ? Text(
-                    emptyMessage,
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 1.45,
-                    ),
-                  )
-                : Column(
-                    children: items
-                        .map((item) => _SchedulerItemRow(item: item))
-                        .toList(),
-                  ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -7710,59 +7814,41 @@ class _BossSchedulerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final groupedItems = {
-      'DAILY': items.where(_isDailyBoss).toList(),
-      'WEEKLY': items.where(_isWeeklyBoss).toList(),
-      'MONTHLY': items.where(_isMonthlyBoss).toList(),
+      '일간': items.where(_isDailyBoss).toList(),
+      '주간': items.where(_isWeeklyBoss).toList(),
+      '월간': items.where(_isMonthlyBoss).toList(),
     };
 
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.softBorder),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: AppColors.primary,
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
-                fontWeight: FontWeight.w900,
+    return _SchedulerCardShell(
+      icon: Icons.local_fire_department_outlined,
+      title: title,
+      subtitle: '처치 기록 기준',
+      doneCount: items.where((item) => item.done).length,
+      totalCount: items.length,
+      child: items.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                '아직 이번주에 처치한 보스가 없습니다.\n게임에 접속하여 보스를 처치해주세요.',
+                style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.45,
+                ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
-            child: items.isEmpty
-                ? const Text(
-                    '아직 이번주에 처치한 보스가 없습니다.\n게임에 접속하여 보스를 처치해주세요.',
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      height: 1.45,
+            )
+          : Column(
+              children: groupedItems.entries
+                  .where((entry) => entry.value.isNotEmpty)
+                  .map(
+                    (entry) => _BossCycleSection(
+                      title: entry.key,
+                      items: entry.value,
                     ),
                   )
-                : Column(
-                    children: groupedItems.entries
-                        .where((entry) => entry.value.isNotEmpty)
-                        .map(
-                          (entry) => _BossCycleSection(
-                            title: entry.key,
-                            items: entry.value,
-                          ),
-                        )
-                        .toList(),
-                  ),
-          ),
-        ],
-      ),
+                  .toList(),
+            ),
     );
   }
 
@@ -7794,23 +7880,16 @@ class _BossCycleSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(top: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: const Color(0xFFA7B0B7),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
-              ),
+          Text(
+            title,
+            style: const TextStyle(
+              color: AppColors.muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
             ),
           ),
           ...items.map((item) => _SchedulerItemRow(item: item)),
@@ -7827,48 +7906,88 @@ class _SchedulerItemRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.done ? const Color(0xFFFFFFFF) : const Color(0xFF111111);
-    final background = item.done ? const Color(0xFF7A818A) : AppColors.surface;
+    final done = item.done;
+    final textColor = done ? AppColors.muted : AppColors.text;
 
     return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.softBorder),
+      margin: const EdgeInsets.only(top: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFF1F3F7))),
       ),
       child: Row(
         children: [
+          Container(
+            width: 20,
+            height: 20,
+            decoration: BoxDecoration(
+              color: done ? AppColors.primary : AppColors.surface,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(
+                color: done ? AppColors.primary : AppColors.disabled,
+                width: 1.5,
+              ),
+            ),
+            child: done
+                ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                : null,
+          ),
+          const SizedBox(width: 12),
           if (item.difficulty.isNotEmpty) ...[
             _BossIconImage(
               bossName: item.title,
-              size: 30,
-              fallbackTextColor: color,
+              size: 26,
+              fallbackTextColor: textColor,
             ),
-            const SizedBox(width: 10),
-          ],
-          if (item.difficulty.isNotEmpty) ...[
-            _BossDifficultyBadge(difficulty: item.difficulty),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           Expanded(
-            child: Text(
-              item.title,
-              style: TextStyle(
-                color: color,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    item.title,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                      decorationColor: AppColors.muted,
+                    ),
+                  ),
+                ),
+                if (item.difficulty.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  _BossDifficultyBadge(difficulty: item.difficulty),
+                ],
+              ],
             ),
           ),
+          const SizedBox(width: 8),
           if (item.meta.isNotEmpty)
             Text(
               item.meta,
               style: TextStyle(
-                color: color,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
+                color: textColor,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          else if (!done)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF3EA),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: const Text(
+                '남음',
+                style: TextStyle(
+                  color: AppColors.navAccent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
         ],
