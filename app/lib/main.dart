@@ -7669,12 +7669,18 @@ class _LockedFeaturePanel extends StatelessWidget {
                 .toList(),
             loading: noticeLoading,
             errorMessage: noticeErrorMessage,
+            sundayEvent: sundayEvent,
             onOpenSunday: () => onSelectSection(AppSection.sunday),
           ),
         AppSection.notices => _NoticeOverviewPanel(
             items: noticeItems
                 .where((item) => item.noticeType != 'event')
                 .toList(),
+            events: noticeItems
+                .where((item) => item.noticeType == 'event')
+                .toList(),
+            sundayEvent: sundayEvent,
+            onOpenSunday: () => onSelectSection(AppSection.sunday),
             loading: noticeLoading,
             errorMessage: noticeErrorMessage,
           ),
@@ -8319,57 +8325,123 @@ class _BossIconImage extends StatelessWidget {
   }
 }
 
-class _EventOverviewPanel extends StatelessWidget {
+class _EventOverviewPanel extends StatefulWidget {
   const _EventOverviewPanel({
     required this.items,
     required this.loading,
     required this.errorMessage,
+    required this.sundayEvent,
     required this.onOpenSunday,
   });
 
   final List<NoticeItemSummary> items;
   final bool loading;
   final String? errorMessage;
+  final NoticeItemSummary? sundayEvent;
   final VoidCallback onOpenSunday;
 
   @override
+  State<_EventOverviewPanel> createState() => _EventOverviewPanelState();
+}
+
+class _EventOverviewPanelState extends State<_EventOverviewPanel> {
+  var query = '';
+
+  @override
   Widget build(BuildContext context) {
-    if (loading) {
+    if (widget.loading) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
-    if (errorMessage != null) {
-      return _InlineError(message: errorMessage!);
+    if (widget.errorMessage != null) {
+      return _InlineError(message: widget.errorMessage!);
     }
 
-    if (items.isEmpty) {
+    if (widget.items.isEmpty) {
       return const _EmptyDataPanel(message: '진행중인 이벤트가 없어요.');
     }
 
     final now = DateTime.now();
-    return GridView.count(
-      crossAxisCount: MediaQuery.sizeOf(context).width > 1180 ? 3 : 2,
-      childAspectRatio: 1.38,
-      crossAxisSpacing: 16,
-      mainAxisSpacing: 16,
-      children: items.map((item) {
-        final daysLeft = _noticeDaysLeft(item.eventEndAt, now);
-        return _InfoCard(
-          title: item.title,
-          meta: item.eventPeriodText.isEmpty
-              ? item.label
-              : item.eventPeriodText,
-          thumbnail: item.thumbnail,
-          link: item.link,
-          onTap: _isSundayMapleEvent(item) ? onOpenSunday : null,
-          tag: item.label,
-          dDayText: _noticeDdayText(item.eventEndAt, now),
-          dDayUrgent: daysLeft != null && daysLeft <= 3,
-          isNew: _isNewNotice(item, now),
-        );
-      }).toList(),
+    final keyword = query.trim().toLowerCase();
+    final items = keyword.isEmpty
+        ? widget.items
+        : widget.items
+            .where((item) => item.title.toLowerCase().contains(keyword))
+            .toList();
+
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Text(
+              '이벤트 ${items.length}개',
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            _NoticeSearchField(
+              onChanged: (value) => setState(() => query = value),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Expanded(
+          child: items.isEmpty
+              ? const Center(
+                  child: Text(
+                    '검색 결과가 없어요.',
+                    style: TextStyle(
+                      color: AppColors.muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                )
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    return GridView.count(
+                      crossAxisCount: constraints.maxWidth > 760 ? 3 : 2,
+                      childAspectRatio: 1.45,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 14,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      children: items.map((item) {
+                        final daysLeft = _noticeDaysLeft(item.eventEndAt, now);
+                        return _InfoCard(
+                          title: item.title,
+                          meta: item.eventPeriodText.isEmpty
+                              ? item.label
+                              : item.eventPeriodText,
+                          thumbnail: item.thumbnail,
+                          link: item.link,
+                          onTap: _isSundayMapleEvent(item)
+                              ? widget.onOpenSunday
+                              : null,
+                          tag: item.label,
+                          dDayText: _noticeDdayText(item.eventEndAt, now),
+                          dDayUrgent: daysLeft != null && daysLeft <= 3,
+                          isNew: _isNewNotice(item, now),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+
+    return _NoticeFeedLayout(
+      main: main,
+      side: _NoticeSidePanel(
+        events: widget.items,
+        sundayEvent: widget.sundayEvent,
+        onOpenSunday: widget.onOpenSunday,
+      ),
     );
   }
 }
@@ -8377,11 +8449,17 @@ class _EventOverviewPanel extends StatelessWidget {
 class _NoticeOverviewPanel extends StatefulWidget {
   const _NoticeOverviewPanel({
     required this.items,
+    required this.events,
+    required this.sundayEvent,
+    required this.onOpenSunday,
     required this.loading,
     required this.errorMessage,
   });
 
   final List<NoticeItemSummary> items;
+  final List<NoticeItemSummary> events;
+  final NoticeItemSummary? sundayEvent;
+  final VoidCallback onOpenSunday;
   final bool loading;
   final String? errorMessage;
 
@@ -8404,6 +8482,17 @@ enum NoticeCategory {
 
 class _NoticeOverviewPanelState extends State<_NoticeOverviewPanel> {
   var selectedCategory = NoticeCategory.all;
+  var query = '';
+
+  List<NoticeItemSummary> _itemsFor(NoticeCategory category) {
+    return category == NoticeCategory.all
+        ? widget.items
+            .where((item) => item.displayType != NoticeCategory.cashshop.type)
+            .toList()
+        : widget.items
+            .where((item) => item.displayType == category.type)
+            .toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -8417,33 +8506,47 @@ class _NoticeOverviewPanelState extends State<_NoticeOverviewPanel> {
       return _InlineError(message: widget.errorMessage!);
     }
 
-    final filteredItems = selectedCategory == NoticeCategory.all
-        ? widget.items
-            .where((item) => item.displayType != NoticeCategory.cashshop.type)
-            .toList()
-        : widget.items
-            .where((item) => item.displayType == selectedCategory.type)
-            .toList();
+    final keyword = query.trim().toLowerCase();
+    final filteredItems = _itemsFor(selectedCategory)
+        .where(
+          (item) =>
+              keyword.isEmpty || item.title.toLowerCase().contains(keyword),
+        )
+        .toList();
 
-    return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        children: [
-          _NoticeTabBar(
-            selectedCategory: selectedCategory,
-            onChanged: (category) {
-              setState(() {
-                selectedCategory = category;
-              });
-            },
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          Expanded(
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final category in NoticeCategory.values)
+                    _CategoryPill(
+                      label: category.label,
+                      count: _itemsFor(category).length,
+                      active: selectedCategory == category,
+                      onTap: () =>
+                          setState(() => selectedCategory = category),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            _NoticeSearchField(
+              onChanged: (value) => setState(() => query = value),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        Expanded(
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: _dashboardCardDecoration(),
             child: filteredItems.isEmpty
                 ? const Center(
                     child: Text(
@@ -8464,12 +8567,77 @@ class _NoticeOverviewPanelState extends State<_NoticeOverviewPanel> {
                                 title: item.title,
                                 date: item.dateText,
                                 link: item.link,
+                                isNew: _isNewNotice(item, DateTime.now()),
                               ),
                             )
                             .toList(),
                       ),
           ),
-        ],
+        ),
+      ],
+    );
+
+    return _NoticeFeedLayout(
+      main: main,
+      side: _NoticeSidePanel(
+        events: widget.events,
+        sundayEvent: widget.sundayEvent,
+        onOpenSunday: widget.onOpenSunday,
+      ),
+    );
+  }
+}
+
+class _CategoryPill extends StatelessWidget {
+  const _CategoryPill({
+    required this.label,
+    required this.count,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String label;
+  final int count;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active ? AppColors.text : AppColors.surface,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: active ? AppColors.text : AppColors.softBorder,
+            ),
+          ),
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: label),
+                TextSpan(
+                  text: ' $count',
+                  style: TextStyle(
+                    color: active
+                        ? Colors.white.withValues(alpha: 0.7)
+                        : AppColors.disabled,
+                  ),
+                ),
+              ],
+            ),
+            style: TextStyle(
+              color: active ? Colors.white : AppColors.text,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -9047,66 +9215,137 @@ Future<void> _openExternalUrl(String link) async {
   );
 }
 
-class _NoticeTabBar extends StatelessWidget {
-  const _NoticeTabBar({
-    required this.selectedCategory,
-    required this.onChanged,
+class _NoticeListRow extends StatelessWidget {
+  const _NoticeListRow({
+    required this.tag,
+    required this.title,
+    required this.date,
+    required this.link,
+    this.isNew = false,
   });
 
-  final NoticeCategory selectedCategory;
-  final ValueChanged<NoticeCategory> onChanged;
+  final String tag;
+  final String title;
+  final String date;
+  final String link;
+  final bool isNew;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: NoticeCategory.values
-          .map(
-            (category) => _NoticeTab(
-              label: category.label,
-              active: selectedCategory == category,
-              onTap: () => onChanged(category),
+    return _LinkTapArea(
+      link: link,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xFFF1F3F7))),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 64,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: _NoticeTag(label: tag),
+              ),
             ),
-          )
-          .toList(),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (isNew) ...[
+                    const SizedBox(width: 8),
+                    const _NoticeBadge(
+                      text: 'NEW',
+                      background: AppColors.navAccent,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(
+              date,
+              style: const TextStyle(
+                color: AppColors.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
 
-class _NoticeTab extends StatelessWidget {
-  const _NoticeTab({
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
+class _NoticeFeedLayout extends StatelessWidget {
+  const _NoticeFeedLayout({required this.main, required this.side});
 
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
+  final Widget main;
+  final Widget side;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 4, 0),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: active ? AppColors.primary : Colors.transparent,
-                width: 3,
-              ),
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 900) {
+          return main;
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: main),
+            const SizedBox(width: 18),
+            SizedBox(width: 280, child: side),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _NoticeSearchField extends StatelessWidget {
+  const _NoticeSearchField({required this.onChanged});
+
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 180,
+      height: 36,
+      child: TextField(
+        onChanged: onChanged,
+        style: const TextStyle(fontSize: 13, color: AppColors.text),
+        decoration: InputDecoration(
+          hintText: '제목으로 검색',
+          hintStyle: const TextStyle(fontSize: 13, color: AppColors.disabled),
+          prefixIcon: const Icon(
+            Icons.search_rounded,
+            size: 18,
+            color: AppColors.muted,
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: active ? AppColors.primary : AppColors.muted,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
+          isDense: true,
+          filled: true,
+          fillColor: AppColors.surface,
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: AppColors.softBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: AppColors.primary),
           ),
         ),
       ),
@@ -9114,79 +9353,201 @@ class _NoticeTab extends StatelessWidget {
   }
 }
 
-class _NoticeListRow extends StatelessWidget {
-  const _NoticeListRow({
-    required this.tag,
-    required this.title,
-    required this.date,
-    required this.link,
+class _NoticeSidePanel extends StatelessWidget {
+  const _NoticeSidePanel({
+    required this.events,
+    required this.sundayEvent,
+    required this.onOpenSunday,
   });
 
-  final String tag;
-  final String title;
-  final String date;
-  final String link;
+  final List<NoticeItemSummary> events;
+  final NoticeItemSummary? sundayEvent;
+  final VoidCallback onOpenSunday;
 
   @override
   Widget build(BuildContext context) {
-    final tagColor = switch (tag) {
-      '점검' => const Color(0xFF55B3BF),
-      '업데이트' => const Color(0xFFFFEEFF),
-      _ => AppColors.primary,
-    };
-    final tagBorderColor = switch (tag) {
-      '업데이트' => const Color(0xFFFF9EF4),
-      _ => tagColor,
-    };
-    final tagTextColor = switch (tag) {
-      '업데이트' => const Color(0xFFE24AD7),
-      _ => Colors.white,
-    };
+    final now = DateTime.now();
+    final endingSoon = [
+      for (final event in events)
+        if ((_noticeDaysLeft(event.eventEndAt, now) ?? 99) <= 7) event,
+    ]..sort(
+        (a, b) => _noticeDaysLeft(a.eventEndAt, now)!
+            .compareTo(_noticeDaysLeft(b.eventEndAt, now)!),
+      );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
-      ),
-      child: Row(
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          _SundaySummaryCard(event: sundayEvent, onTap: onOpenSunday),
+          const SizedBox(height: 14),
           Container(
-            width: 58,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: tagColor,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: tagBorderColor),
-            ),
-            child: Text(
-              tag,
-              style: TextStyle(
-                color: tagTextColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: _LinkTapArea(
-              link: link,
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: AppColors.text,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            decoration: _dashboardCardDecoration(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.hourglass_bottom_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      '곧 종료돼요',
+                      style: TextStyle(
+                        color: AppColors.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 8),
+                if (endingSoon.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      '7일 안에 끝나는 이벤트가 없어요.',
+                      style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  )
+                else
+                  for (final event in endingSoon.take(6))
+                    _LinkTapArea(
+                      link: event.link,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 52,
+                              child: Text(
+                                _noticeDdayText(event.eventEndAt, now)!,
+                                style: TextStyle(
+                                  color: _noticeDaysLeft(
+                                              event.eventEndAt, now)! <=
+                                          3
+                                      ? const Color(0xFFE0524F)
+                                      : AppColors.text,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                event.title,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppColors.text,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+              ],
             ),
-          ),
-          Text(
-            date,
-            style: const TextStyle(color: AppColors.muted, fontSize: 12),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SundaySummaryCard extends StatelessWidget {
+  const _SundaySummaryCard({required this.event, required this.onTap});
+
+  final NoticeItemSummary? event;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sunday = event;
+    final dDay = sunday == null
+        ? null
+        : _noticeDdayText(
+            sunday.eventEndAt.isNotEmpty
+                ? sunday.eventEndAt
+                : sunday.eventStartAt,
+            DateTime.now(),
+          );
+
+    return Material(
+      color: const Color(0xFFFFF4EC),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFF6D3BA)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: AppColors.navAccent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.wb_sunny_outlined,
+                  size: 18,
+                  color: Colors.white,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      sunday == null ? '이번주 썬데이 메이플' : sunday.title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      sunday == null
+                          ? '아직 이번주 공지가 없어요'
+                          : sunday.eventPeriodText,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFC0692F),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (dDay != null)
+                _NoticeBadge(
+                  text: dDay,
+                  background: Colors.white,
+                  foreground: AppColors.navAccent,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
