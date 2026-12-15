@@ -4851,17 +4851,24 @@ class _DashboardCharacterMiniCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Container(
-                height: 120,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFFF7F1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: _CharacterImage(character: character, radius: 10),
-              ),
-              const SizedBox(height: 10),
               Row(
                 children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF7F1),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    // 몸 전체 대신 얼굴 부분만 크게 보여준다.
+                    child: _CharacterImage(
+                      character: character,
+                      radius: 14,
+                      scale: 3.4,
+                      focus: const Alignment(0, 0.15),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -11594,10 +11601,16 @@ class _CharacterImage extends StatelessWidget {
   const _CharacterImage({
     required this.character,
     required this.radius,
+    this.scale = 1.45,
+    this.focus = Alignment.center,
   });
 
   final NexonCharacterSummary character;
   final double radius;
+
+  /// 이미지 확대 배율과 확대 기준점. 얼굴만 보일 때 위쪽을 기준으로 키운다.
+  final double scale;
+  final Alignment focus;
 
   @override
   Widget build(BuildContext context) {
@@ -11622,7 +11635,8 @@ class _CharacterImage extends StatelessWidget {
             width: 96,
             height: 96,
             child: Transform.scale(
-              scale: 1.45,
+              scale: scale,
+              alignment: focus,
               child: image,
             ),
           ),
