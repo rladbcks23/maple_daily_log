@@ -4070,7 +4070,11 @@ class _NotificationSettingSwitch extends StatelessWidget {
       value: value,
       onChanged: saving ? null : onChanged,
       contentPadding: EdgeInsets.zero,
-      activeThumbColor: AppColors.navAccent,
+      activeThumbColor: Colors.white,
+      activeTrackColor: AppColors.primary,
+      inactiveThumbColor: Colors.white,
+      inactiveTrackColor: const Color(0xFFDDE1E8),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       title: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -4096,7 +4100,14 @@ class _NotificationSettingSwitch extends StatelessWidget {
           ],
         ],
       ),
-      subtitle: Text(subtitle),
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(
+          color: AppColors.muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
     );
   }
 }
