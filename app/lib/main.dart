@@ -10402,16 +10402,23 @@ class _CharacterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFF4EC) : AppColors.surface,
-          borderRadius: BorderRadius.circular(18),
+          color: selected ? const Color(0xFFFFF7F1) : AppColors.surface,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            width: 2,
-            color: selected ? AppColors.navBorder : AppColors.softBorder,
+            width: selected ? 1.5 : 1,
+            color: selected ? AppColors.navAccent : AppColors.softBorder,
           ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x0A1E2A4A),
+              blurRadius: 12,
+              offset: Offset(0, 3),
+            ),
+          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -10592,28 +10599,33 @@ class _AddCharacterCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: AppColors.navBorder, width: 2),
+          color: const Color(0xFFFCFCFD),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.softBorder, width: 1.5),
         ),
         child: Center(
           child: loading
               ? const CircularProgressIndicator(color: AppColors.navAccent)
-              : const Column(
+              : Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      '+',
-                      style: TextStyle(
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF3EA),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(
+                        Icons.add_rounded,
                         color: AppColors.navAccent,
-                        fontSize: 32,
-                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    SizedBox(height: 6),
-                    Text(
+                    const SizedBox(height: 10),
+                    const Text(
                       '캐릭터 추가',
                       style: TextStyle(
                         color: AppColors.text,
