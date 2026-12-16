@@ -1,6 +1,6 @@
 #define MyAppName "메이플 숙제알리미"
-#define MyAppVersion "0.2.3"
-#define MyDistVersion "0.2.3"
+#define MyAppVersion "0.2.4"
+#define MyDistVersion "0.2.4"
 #define MyAppPublisher "rladbcks23"
 #define MyAppExeName "maple_task_reminder.exe"
 
