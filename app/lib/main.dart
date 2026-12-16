@@ -3119,7 +3119,7 @@ class _SettingsPanel extends StatefulWidget {
     this.characterCard,
   });
 
-  /// 저장 버튼과 상관없이 바로 반영되는 캐릭터 관리 카드.
+  /// 설정 화면 아래에 붙는 캐릭터 관리 카드.
   final Widget? characterCard;
 
   final NotificationSettings settings;
@@ -3142,7 +3142,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   String? updateMessage;
   var checkingUpdate = false;
   var runningUpdate = false;
-  var saving = false;
+  Timer? _timeSaveTimer;
+  Timer? _apiKeySaveTimer;
 
   @override
   void initState() {
@@ -3160,19 +3161,26 @@ class _SettingsPanelState extends State<_SettingsPanel> {
   @override
   void didUpdateWidget(covariant _SettingsPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.settings != widget.settings && !saving) {
+    if (oldWidget.settings != widget.settings) {
       draft = widget.settings;
-      hourController.text = _twoDigits(draft.reminderHour);
-      minuteController.text = _twoDigits(draft.reminderMinute);
+      if (int.tryParse(hourController.text) != draft.reminderHour) {
+        hourController.text = _twoDigits(draft.reminderHour);
+      }
+      if (int.tryParse(minuteController.text) != draft.reminderMinute) {
+        minuteController.text = _twoDigits(draft.reminderMinute);
+      }
     }
-    if (oldWidget.appConfig != widget.appConfig && !saving) {
+    if (oldWidget.appConfig != widget.appConfig) {
       configDraft = widget.appConfig;
-      nexonApiKeyController.text = configDraft.nexonApiKey;
+      if (nexonApiKeyController.text.trim() != configDraft.nexonApiKey) {
+        nexonApiKeyController.text = configDraft.nexonApiKey;
+      }
     }
   }
 
   @override
   void dispose() {
+    _flushPendingSaves();
     hourController.dispose();
     minuteController.dispose();
     nexonApiKeyController.dispose();
@@ -3198,7 +3206,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
         ),
         const SizedBox(height: 8),
         OutlinedButton(
-          onPressed: saving ? null : _pickReminderTime,
+          onPressed: _pickReminderTime,
           style: OutlinedButton.styleFrom(
             foregroundColor: AppColors.text,
             side: const BorderSide(
@@ -3220,7 +3228,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             Expanded(
               child: TextField(
                 controller: hourController,
-                enabled: !saving,
+                onChanged: (_) => _scheduleTimeSave(),
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: '시',
@@ -3235,7 +3243,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
             Expanded(
               child: TextField(
                 controller: minuteController,
-                enabled: !saving,
+                onChanged: (_) => _scheduleTimeSave(),
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
                   labelText: '분',
@@ -3253,8 +3261,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           title: '알림 ON/OFF',
           subtitle: '전체 알림을 한 번에 켜거나 끕니다.',
           value: draft.enabled,
-          saving: saving,
-          onChanged: (value) => setState(() {
+          saving: false,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(enabled: value);
           }),
         ),
@@ -3263,8 +3271,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           subtitle: '컴퓨터를 켤 때 놓친 알림을 한 번 확인합니다.',
           tooltip: '앱을 실행할 때 공지/이벤트 변경점, 주간/월간 콘텐츠, 당일 파티 일정 알림을 확인합니다.',
           value: draft.checkOnStartup,
-          saving: saving || !draft.enabled,
-          onChanged: (value) => setState(() {
+          saving: !draft.enabled,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(checkOnStartup: value);
           }),
         ),
@@ -3272,8 +3280,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           title: '일간 알림',
           subtitle: '오늘 접속 기록과 일일 콘텐츠를 확인합니다.',
           value: draft.dailyEnabled,
-          saving: saving || !draft.enabled,
-          onChanged: (value) => setState(() {
+          saving: !draft.enabled,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(dailyEnabled: value);
           }),
         ),
@@ -3281,8 +3289,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           title: '주간 알림',
           subtitle: '이번 주 완료되지 않은 주간 콘텐츠를 확인합니다.',
           value: draft.weeklyEnabled,
-          saving: saving || !draft.enabled,
-          onChanged: (value) => setState(() {
+          saving: !draft.enabled,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(
               weeklyEnabled: value,
               weeklyWeekdays: value
@@ -3312,7 +3320,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                   label: Text(_weekdayLabel(weekday)),
                   selected: draft.weeklyWeekdays.contains(weekday),
                   showCheckmark: false,
-                  onSelected: saving || !draft.enabled
+                  onSelected: !draft.enabled
                       ? null
                       : (selected) {
                           final weekdays = draft.weeklyWeekdays.toSet();
@@ -3322,7 +3330,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                             weekdays.remove(weekday);
                           }
                           final sortedWeekdays = weekdays.toList()..sort();
-                          setState(() {
+                          _updateDraft(() {
                             draft = draft.copyWith(
                               weeklyEnabled: sortedWeekdays.isNotEmpty,
                               weeklyWeekdays: sortedWeekdays,
@@ -3351,8 +3359,8 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           title: '월간 알림',
           subtitle: '보스 일정에 등록된 월간 보스(검은 마법사 등)를 일정 시간에 완료했는지 확인해서 알려줍니다.',
           value: draft.monthlyEnabled,
-          saving: saving || !draft.enabled,
-          onChanged: (value) => setState(() {
+          saving: !draft.enabled,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(monthlyEnabled: value);
           }),
         ),
@@ -3360,14 +3368,14 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           title: '공지/이벤트 알림',
           subtitle: '새 공지, 이벤트, 캐시샵, 업데이트가 올라오면 알려줍니다.',
           value: draft.noticeEnabled,
-          saving: saving || !draft.enabled,
-          onChanged: (value) => setState(() {
+          saving: !draft.enabled,
+          onChanged: (value) => _updateDraft(() {
             draft = draft.copyWith(noticeEnabled: value);
           }),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
-          onPressed: saving ? null : widget.onTestNotification,
+          onPressed: widget.onTestNotification,
           icon: const Icon(Icons.notifications_outlined, size: 18),
           label: const Text('알림 테스트'),
           style: OutlinedButton.styleFrom(
@@ -3391,7 +3399,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
       children: [
         TextField(
           controller: nexonApiKeyController,
-          enabled: !saving,
+          onChanged: (_) => _scheduleApiKeySave(),
           obscureText: true,
           decoration: const InputDecoration(
             labelText: '넥슨 OpenAPI 키',
@@ -3433,8 +3441,7 @@ class _SettingsPanelState extends State<_SettingsPanel> {
           children: [
             Expanded(
               child: OutlinedButton.icon(
-                onPressed:
-                    saving || checkingUpdate ? null : _checkUpdateVersion,
+                onPressed: checkingUpdate ? null : _checkUpdateVersion,
                 icon: checkingUpdate
                     ? const SizedBox(
                         width: 16,
@@ -3520,34 +3527,6 @@ class _SettingsPanelState extends State<_SettingsPanel> {
                 );
               },
             ),
-            const SizedBox(height: 22),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                TextButton(
-                  onPressed: saving ? null : _resetDraft,
-                  child: const Text('취소'),
-                ),
-                const SizedBox(width: 8),
-                FilledButton(
-                  onPressed: saving ? null : _save,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.navAccent,
-                    foregroundColor: Colors.white,
-                  ),
-                  child: saving
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('저장'),
-                ),
-              ],
-            ),
             const SizedBox(height: 24),
             const Center(
               child: Text(
@@ -3580,13 +3559,14 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     if (picked == null) {
       return;
     }
-    setState(() {
+    _timeSaveTimer?.cancel();
+    hourController.text = _twoDigits(picked.hour);
+    minuteController.text = _twoDigits(picked.minute);
+    _updateDraft(() {
       draft = draft.copyWith(
         reminderHour: picked.hour,
         reminderMinute: picked.minute,
       );
-      hourController.text = _twoDigits(picked.hour);
-      minuteController.text = _twoDigits(picked.minute);
     });
   }
 
@@ -3642,47 +3622,64 @@ class _SettingsPanelState extends State<_SettingsPanel> {
     }
   }
 
-  Future<void> _save() async {
+  void _updateDraft(VoidCallback change) {
+    setState(change);
+    widget.onChanged(draft);
+  }
+
+  void _scheduleTimeSave() {
+    _timeSaveTimer?.cancel();
+    _timeSaveTimer = Timer(const Duration(milliseconds: 600), _saveTime);
+  }
+
+  void _saveTime() {
+    _timeSaveTimer?.cancel();
+    _timeSaveTimer = null;
     final normalized = _normalizedTime(
       hourController.text,
       minuteController.text,
     );
     if (normalized == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('시간은 0~23, 분은 0~59로 입력해주세요.')),
-      );
       return;
     }
-    setState(() {
-      saving = true;
-      configDraft = configDraft.copyWith(
-        nexonApiKey: nexonApiKeyController.text.trim(),
-      );
-      draft = draft.copyWith(
-        reminderHour: normalized.hour,
-        reminderMinute: normalized.minute,
-      );
-    });
-    await widget.onChanged(draft);
-    await widget.onAppConfigChanged(configDraft);
-    if (mounted) {
-      setState(() {
-        saving = false;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('설정을 저장했어요.')),
-      );
+    if (normalized.hour == draft.reminderHour &&
+        normalized.minute == draft.reminderMinute) {
+      return;
     }
+    draft = draft.copyWith(
+      reminderHour: normalized.hour,
+      reminderMinute: normalized.minute,
+    );
+    if (mounted) {
+      setState(() {});
+    }
+    widget.onChanged(draft);
   }
 
-  void _resetDraft() {
-    setState(() {
-      draft = widget.settings;
-      configDraft = widget.appConfig;
-      hourController.text = _twoDigits(draft.reminderHour);
-      minuteController.text = _twoDigits(draft.reminderMinute);
-      nexonApiKeyController.text = configDraft.nexonApiKey;
-    });
+  void _scheduleApiKeySave() {
+    _apiKeySaveTimer?.cancel();
+    _apiKeySaveTimer = Timer(const Duration(milliseconds: 800), _saveApiKey);
+  }
+
+  void _saveApiKey() {
+    _apiKeySaveTimer?.cancel();
+    _apiKeySaveTimer = null;
+    final apiKey = nexonApiKeyController.text.trim();
+    if (apiKey == configDraft.nexonApiKey) {
+      return;
+    }
+    configDraft = configDraft.copyWith(nexonApiKey: apiKey);
+    widget.onAppConfigChanged(configDraft);
+  }
+
+  /// 화면을 벗어날 때 아직 기다리는 저장을 바로 반영한다.
+  void _flushPendingSaves() {
+    if (_timeSaveTimer != null) {
+      _saveTime();
+    }
+    if (_apiKeySaveTimer != null) {
+      _saveApiKey();
+    }
   }
 
   String _formatTime(int hour, int minute) {
@@ -3722,7 +3719,6 @@ class _SettingsPanelState extends State<_SettingsPanel> {
 
   bool _canOpenUpdate(AppVersionInfo? info) {
     return info != null &&
-        !saving &&
         !checkingUpdate &&
         !runningUpdate &&
         info.downloadUrl.isNotEmpty &&
