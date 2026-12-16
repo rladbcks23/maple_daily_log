@@ -34,8 +34,10 @@ class AppConfig {
 
   factory AppConfig.fromJson(Map<String, dynamic> json) {
     final rawBaseUrl = json['apiBaseUrl'] as String? ?? defaultApiBaseUrl;
+    final isLegacy =
+        legacyApiBaseUrls.contains(ApiClient.normalizeBaseUrl(rawBaseUrl));
     return AppConfig(
-      apiBaseUrl: ApiClient.isValidBaseUrl(rawBaseUrl)
+      apiBaseUrl: !isLegacy && ApiClient.isValidBaseUrl(rawBaseUrl)
           ? ApiClient.normalizeBaseUrl(rawBaseUrl)
           : defaultApiBaseUrl,
       nexonApiKey: json['nexonApiKey']?.toString().trim() ?? '',

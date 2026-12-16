@@ -4,7 +4,10 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
-const defaultApiBaseUrl = 'https://maple-daily-log-e5su.onrender.com';
+const defaultApiBaseUrl = 'https://maple-daily-log.onrender.com';
+
+/// 예전 버전이 설정 파일에 저장해 둔 서버 주소. 읽을 때 기본 주소로 옮긴다.
+const legacyApiBaseUrls = {'https://maple-daily-log-e5su.onrender.com'};
 
 class ApiClient {
   ApiClient({
