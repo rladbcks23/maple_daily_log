@@ -10,4 +10,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger notice collection
-        run: curl -sf -X POST https://maple-daily-log-e5su.onrender.com/api/notices/check-new
+        run: curl -sf -X POST https://maple-daily-log.onrender.com/api/notices/check-new
