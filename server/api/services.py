@@ -4,6 +4,7 @@ from datetime import datetime
 from html import unescape
 
 import requests
+from django.db import transaction
 from django.utils import timezone
 
 from .models import NoticeSnapshot, SundayEventSnapshot
@@ -239,6 +240,12 @@ def _item_key(item):
 
 def collect_and_store_notice_items(client=None):
     current_items = collect_current_notice_items(client)
+    # 넥슨 호출은 트랜잭션 밖에서 끝내고, DB 쓰기만 한 번에 묶어 디스크 동기화를 줄인다.
+    with transaction.atomic():
+        return _store_notice_items(current_items)
+
+
+def _store_notice_items(current_items):
     today = timezone.localdate()
     existing_keys = set(NoticeSnapshot.objects.values_list("notice_type", "notice_id"))
     current_keys = {_item_key(item) for item in current_items}
