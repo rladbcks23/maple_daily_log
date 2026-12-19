@@ -869,6 +869,8 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
 
   Timer? notificationTimer;
   Timer? noticeNotificationTimer;
+  DateTime? lastAutoRefreshAt;
+  var isAutoRefreshing = false;
   Timer? launcherMonitorTimer;
   Timer? overlayAlertBatchTimer;
   StreamSubscription<void>? mainWindowShowRequestSubscription;
@@ -933,7 +935,7 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
     );
     noticeNotificationTimer = Timer.periodic(
       const Duration(minutes: 10),
-      (_) => unawaited(checkNewNoticeNotifications(refresh: true)),
+      (_) => unawaited(runAutoRefresh()),
     );
     launcherMonitorTimer = Timer.periodic(
       const Duration(seconds: 10),
@@ -1057,6 +1059,33 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
   @override
   void onWindowClose() {
     unawaited(_handleWindowClose());
+  }
+
+  @override
+  void onWindowFocus() {
+    final last = lastAutoRefreshAt;
+    if (last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 2)) {
+      return;
+    }
+    unawaited(runAutoRefresh());
+  }
+
+  /// 공지와 등록된 캐릭터의 스케줄러를 알림 설정과 상관없이 새로 받아온다.
+  Future<void> runAutoRefresh() async {
+    if (isAutoRefreshing) {
+      return;
+    }
+    isAutoRefreshing = true;
+    lastAutoRefreshAt = DateTime.now();
+    try {
+      await Future.wait([
+        checkNewNoticeNotifications(refresh: true),
+        refreshRegisteredSchedulers(),
+      ]);
+    } finally {
+      isAutoRefreshing = false;
+    }
   }
 
   Future<void> _handleWindowClose() async {
@@ -1944,9 +1973,7 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
   }
 
   Future<void> checkNewNoticeNotifications({bool refresh = false}) async {
-    if (!notificationSettings.enabled ||
-        !notificationSettings.noticeEnabled ||
-        isCheckingNoticeNotifications) {
+    if (isCheckingNoticeNotifications) {
       return;
     }
 
@@ -1998,7 +2025,10 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
           },
       };
 
-      if (previousSnapshot.isEmpty) {
+      // 알림이 꺼져 있어도 목록은 갱신하고, 켰을 때 밀린 공지가 한꺼번에 오지 않게 기준만 맞춰 둔다.
+      if (previousSnapshot.isEmpty ||
+          !notificationSettings.enabled ||
+          !notificationSettings.noticeEnabled) {
         await notificationHistory.saveNoticeSnapshot(currentSnapshot);
         return;
       }
