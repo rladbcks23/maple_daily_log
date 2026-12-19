@@ -153,15 +153,19 @@ class ApiClient {
   }
 
   Future<NexonCharacterSummary> fetchCharacterBasic(
-    NexonCharacterSummary character,
-  ) async {
+    NexonCharacterSummary character, {
+    bool forceRefresh = false,
+  }) async {
     if (character.ocid.isEmpty) {
       return character;
     }
 
     try {
       final response = await _httpClient.get(
-        Uri.parse('$baseUrl/api/nexon/characters/${character.ocid}/basic'),
+        Uri.parse('$baseUrl/api/nexon/characters/${character.ocid}/basic')
+            .replace(
+          queryParameters: forceRefresh ? const {'refresh': '1'} : null,
+        ),
         headers: _nexonHeaders,
       );
 

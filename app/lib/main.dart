@@ -1081,6 +1081,7 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
     try {
       await Future.wait([
         checkNewNoticeNotifications(refresh: true),
+        refreshSelectedCharacterProfiles(forceRefresh: true),
         refreshRegisteredSchedulers(),
       ]);
     } finally {
@@ -1387,7 +1388,9 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
     }
   }
 
-  Future<void> refreshSelectedCharacterProfiles() async {
+  Future<void> refreshSelectedCharacterProfiles({
+    bool forceRefresh = false,
+  }) async {
     if (selectedCharacters.isEmpty) {
       return;
     }
@@ -1402,9 +1405,12 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
             ? selectedCharacters.length
             : start + batchSize;
         final details = await Future.wait(
-          selectedCharacters
-              .sublist(start, end)
-              .map(apiClient.fetchCharacterBasic),
+          selectedCharacters.sublist(start, end).map(
+                (character) => apiClient.fetchCharacterBasic(
+                  character,
+                  forceRefresh: forceRefresh,
+                ),
+              ),
         );
         refreshedCharacters.addAll(details);
       }
@@ -1458,7 +1464,10 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
     });
   }
 
-  Future<void> refreshRegisteredSchedulers({String? skipOcid}) async {
+  Future<void> refreshRegisteredSchedulers({
+    String? skipOcid,
+    bool refresh = false,
+  }) async {
     final characters = selectedCharacters
         .where((character) => character.ocid != skipOcid)
         .toList();
@@ -1467,7 +1476,11 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
       final end = start + batchSize > characters.length
           ? characters.length
           : start + batchSize;
-      await Future.wait(characters.sublist(start, end).map(loadScheduler));
+      await Future.wait(
+        characters
+            .sublist(start, end)
+            .map((character) => loadScheduler(character, refresh: refresh)),
+      );
     }
   }
 
@@ -1823,20 +1836,14 @@ class _MapleAppShellState extends State<_MapleAppShell> with WindowListener {
     }
   }
 
+  /// 새로고침 버튼: 어느 화면에서 눌러도 공지, 캐릭터 정보, 스케줄러를 모두 새로 받는다.
   Future<void> refreshCurrentSection() async {
-    if (currentSection == AppSection.scheduler) {
-      final character = selectedCharacter;
-      if (character != null) {
-        await loadScheduler(character, refresh: true);
-      }
-      return;
-    }
-
-    if (currentSection == AppSection.events ||
-        currentSection == AppSection.notices ||
-        currentSection == AppSection.sunday) {
-      await loadCurrentNotices(refresh: true);
-    }
+    lastAutoRefreshAt = DateTime.now();
+    await Future.wait([
+      loadCurrentNotices(refresh: true),
+      refreshSelectedCharacterProfiles(forceRefresh: true),
+      refreshRegisteredSchedulers(refresh: true),
+    ]);
   }
 
   Future<void> showTestNotification() async {
@@ -2995,11 +3002,13 @@ class _MainPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final sectionLabel = _sectionLabel(currentSection, noticeItems);
 
-    final showRefresh = currentSection == AppSection.scheduler ||
+    final showRefresh = currentSection == AppSection.dashboard ||
+        currentSection == AppSection.scheduler ||
         currentSection == AppSection.events ||
         currentSection == AppSection.notices ||
         currentSection == AppSection.sunday;
-    final isSchedulerSection = currentSection == AppSection.scheduler;
+    final isSchedulerSection = currentSection == AppSection.dashboard ||
+        currentSection == AppSection.scheduler;
 
     return SafeArea(
       child: Padding(
